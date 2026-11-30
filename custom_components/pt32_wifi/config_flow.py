@@ -120,7 +120,7 @@ class PT32WifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def _async_validate_device(self, device):
         context = await self.hass.async_add_executor_job(ssl.create_default_context)
-        return await PT32Client(CloudTransport(device.serial, device.mqtt_password, context)).read()
+        return await PT32Client(CloudTransport(device.serial, device.mqtt_password, context, async_get_clientsession(self.hass))).read()
 
     async def async_step_reauth(self, entry_data):
         return await self.async_step_cloud()
