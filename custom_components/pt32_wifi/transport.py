@@ -2,18 +2,18 @@
 
 from contextlib import asynccontextmanager
 import asyncio
-import logging
 import secrets
 import ssl
 import struct
+import logging
 
-import aiohttp
+_LOGGER = logging.getLogger(__name__)
 
 from .protocol import CannotConnect, Frame, InvalidAuth, MAX_PAYLOAD, READ_STATUS, UnsupportedResponse, decode_frames, encode_frame
 
 TIMEOUT = 12
-_LOGGER = logging.getLogger(__name__)
-MQTT_WS_URL = "wss://mqtt.elbock.cz:8081/wss"
+MQTT_HOST = "mqtt.elbock.cz"
+MQTT_PORT = 8883
 
 
 def _mqtt_string(value: str) -> bytes:
@@ -120,14 +120,13 @@ class MqttSession:
             await self._connect(username, password)
 
     async def _connect(self, username: str, password: str) -> None:
-        client_id = "HA_" + secrets.token_hex(9)
-        body = _mqtt_string("MQTT") + bytes((4, 0xC2)) + struct.pack(">H", 60)
+        client_id = "HA_PT32_" + secrets.token_hex(8)
+        body = _mqtt_string("MQTT") + bytes((4, 0xC2)) + struct.pack(">H", 30)
         body += _mqtt_string(client_id) + _mqtt_string(username) + _mqtt_string(password)
         await self.send(0x10, body)
         header, response = await read_mqtt_packet(self.reader)
         if header != 0x20 or len(response) != 2 or response[0] != 0 or response[1] > 5:
             raise UnsupportedResponse("Invalid MQTT CONNACK")
-        _LOGGER.debug("PT32 MQTT CONNACK return code: %s", response[1])
         if response[1] in (4, 5):
             raise InvalidAuth("The cloud rejected the thermostat MQTT credentials")
         if response[1] != 0:
@@ -177,67 +176,42 @@ class MqttSession:
                 received = await self._receive_publish(header, data)
                 if received is None:
                     continue
+                _LOGGER.debug(
+                    "PT32 MQTT response: header=0x%02X length=%d hex=%s",
+                    header,
+                    len(received),
+                    received[:128].hex(" ")
+                )
                 for frame in decode_frames(received):
                     if frame.command & 0x7FFF == command & 0x7FFF and (command != READ_STATUS or len(frame.payload) == 8):
                         return frame
 
 
-class WsStream:
-    """Present a WebSocket as the reader/writer pair that MqttSession expects."""
-
-    def __init__(self, ws: aiohttp.ClientWebSocketResponse) -> None:
-        self.ws = ws
-        self.buffer = bytearray()
-        self.out = bytearray()
-
-    def write(self, data: bytes) -> None:
-        self.out.extend(data)
-
-    async def drain(self) -> None:
-        if self.out:
-            data = bytes(self.out)
-            self.out.clear()
-            await self.ws.send_bytes(data)
-
-    async def readexactly(self, count: int) -> bytes:
-        while len(self.buffer) < count:
-            message = await self.ws.receive()
-            if message.type != aiohttp.WSMsgType.BINARY:
-                raise asyncio.IncompleteReadError(bytes(self.buffer), count)
-            self.buffer.extend(message.data)
-        data = bytes(self.buffer[:count])
-        del self.buffer[:count]
-        return data
-
-
 class CloudTransport:
-    """Use the manufacturer's MQTT broker over secure WebSocket and per-device credentials."""
+    """Use the manufacturer's TLS broker and per-device credentials."""
 
-    def __init__(self, serial: int, password: str, ssl_context: ssl.SSLContext, http: aiohttp.ClientSession) -> None:
+    def __init__(self, serial: int, password: str, ssl_context: ssl.SSLContext) -> None:
         self.serial = serial
         self.password = password
         self.ssl_context = ssl_context
-        self.http = http
 
     @asynccontextmanager
     async def session(self):
-        ws = None
+        writer = None
         try:
             async with asyncio.timeout(TIMEOUT):
-                ws = await self.http.ws_connect(MQTT_WS_URL, ssl=self.ssl_context, protocols=("mqtt",))
-                _LOGGER.debug("PT32 WebSocket connected to %s", MQTT_WS_URL)
-                stream = WsStream(ws)
-                session = MqttSession(stream, stream, f"PTWIFI/I/{self.serial:06d}", f"PTWIFI/O/{self.serial:06d}")
+                reader, writer = await asyncio.open_connection(MQTT_HOST, MQTT_PORT, ssl=self.ssl_context, server_hostname=MQTT_HOST)
+                session = MqttSession(reader, writer, f"PTWIFI/I/{self.serial:06d}", f"PTWIFI/O/{self.serial:06d}")
                 await session.connect(f"PTWIFI_{self.serial:06d}", self.password)
             yield session
-        except (OSError, TimeoutError, aiohttp.ClientError, asyncio.IncompleteReadError, UnicodeError) as err:
-            _LOGGER.debug("PT32 cloud MQTT failed: %r", err)
+        except (OSError, TimeoutError, asyncio.IncompleteReadError, UnicodeError) as err:
             raise CannotConnect("Cloud MQTT connection failed or timed out") from err
         finally:
-            if ws is not None and not ws.closed:
+            if writer is not None:
                 try:
                     async with asyncio.timeout(2):
-                        await ws.send_bytes(b"\xe0\x00")
-                except (OSError, TimeoutError, aiohttp.ClientError):
+                        writer.write(b"\xe0\x00")
+                        await writer.drain()
+                except (OSError, TimeoutError):
                     pass
-                await ws.close()
+                await _close_writer(writer)
