@@ -165,33 +165,47 @@ class MqttSession:
             return None
         return data[position:]
 
+    
     async def exchange(self, command: int, payload: bytes = b"") -> Frame:
         async with asyncio.timeout(TIMEOUT):
-            await self.send(0x30, _mqtt_string(self.topic_in) + encode_frame(command, payload))
+            await self.send(
+                0x30,
+                _mqtt_string(self.topic_in) + encode_frame(command, payload),
+            )
+
             while True:
                 header, data = await read_mqtt_packet(self.reader)
+
                 if header >> 4 != 3:
                     if header >> 4 == 14:
                         raise CannotConnect("The cloud closed the MQTT session")
                     continue
+
                 received = await self._receive_publish(header, data)
                 if received is None:
                     continue
+
                 _LOGGER.debug(
                     "PT32 MQTT response: header=0x%02X length=%d hex=%s",
                     header,
                     len(received),
-                    received[:128].hex(" ")
+                    received[:128].hex(" "),
                 )
-               _LOGGER.debug(
+                _LOGGER.debug(
                     "PT32 MQTT raw packet: header=0x%02X data=%s",
                     header,
-                    data.hex(" ")
+                    data.hex(" "),
                 )
-                for frame in decode_frames(received):
-                    if frame.command & 0x7FFF == command & 0x7FFF and (command != READ_STATUS or len(frame.payload) == 8):
-                        return frame
 
+                for frame in decode_frames(received):
+                    if (
+                        frame.command & 0x7FFF == command & 0x7FFF
+                        and (
+                            command != READ_STATUS
+                            or len(frame.payload) == 8
+                        )
+                    ):
+                        return frame
 
 class CloudTransport:
     """Use the manufacturer's TLS broker and per-device credentials."""
