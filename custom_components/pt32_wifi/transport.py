@@ -2,6 +2,7 @@
 
 from contextlib import asynccontextmanager
 import asyncio
+import logging
 import secrets
 import ssl
 import struct
@@ -11,6 +12,7 @@ import aiohttp
 from .protocol import CannotConnect, Frame, InvalidAuth, MAX_PAYLOAD, READ_STATUS, UnsupportedResponse, decode_frames, encode_frame
 
 TIMEOUT = 12
+_LOGGER = logging.getLogger(__name__)
 MQTT_WS_URL = "wss://mqtt.elbock.cz:8081/wss"
 
 
@@ -125,6 +127,7 @@ class MqttSession:
         header, response = await read_mqtt_packet(self.reader)
         if header != 0x20 or len(response) != 2 or response[0] != 0 or response[1] > 5:
             raise UnsupportedResponse("Invalid MQTT CONNACK")
+        _LOGGER.debug("PT32 MQTT CONNACK return code: %s", response[1])
         if response[1] in (4, 5):
             raise InvalidAuth("The cloud rejected the thermostat MQTT credentials")
         if response[1] != 0:
@@ -222,11 +225,13 @@ class CloudTransport:
         try:
             async with asyncio.timeout(TIMEOUT):
                 ws = await self.http.ws_connect(MQTT_WS_URL, ssl=self.ssl_context, protocols=("mqtt",))
+                _LOGGER.debug("PT32 WebSocket connected to %s", MQTT_WS_URL)
                 stream = WsStream(ws)
                 session = MqttSession(stream, stream, f"PTWIFI/I/{self.serial:06d}", f"PTWIFI/O/{self.serial:06d}")
                 await session.connect(f"PTWIFI_{self.serial:06d}", self.password)
             yield session
         except (OSError, TimeoutError, aiohttp.ClientError, asyncio.IncompleteReadError, UnicodeError) as err:
+            _LOGGER.debug("PT32 cloud MQTT failed: %r", err)
             raise CannotConnect("Cloud MQTT connection failed or timed out") from err
         finally:
             if ws is not None and not ws.closed:
