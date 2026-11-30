@@ -145,6 +145,7 @@ class MqttSession:
                 raise UnsupportedResponse("Unexpected MQTT packet before SUBACK")
 
     async def _receive_publish(self, header: int, data: bytes) -> bytes | None:
+        
         if len(data) < 2:
             raise UnsupportedResponse("Incomplete MQTT topic")
         topic_length = int.from_bytes(data[:2], "big")
@@ -182,6 +183,11 @@ class MqttSession:
                     len(received),
                     received[:128].hex(" ")
                 )
+               _LOGGER.debug(
+    "PT32 MQTT raw packet: header=0x%02X data=%s",
+    header,
+    data.hex(" ")
+)
                 for frame in decode_frames(received):
                     if frame.command & 0x7FFF == command & 0x7FFF and (command != READ_STATUS or len(frame.payload) == 8):
                         return frame
