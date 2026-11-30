@@ -1,0 +1,68 @@
+{
+  "title": "ELEKTROBOCK PT32 WiFi",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect your PT32 WiFi",
+        "menu_options": {
+          "local": "Local network (IP address)",
+          "cloud": "ELEKTROBOCK cloud (account)"
+        }
+      },
+      "local": {
+        "title": "Local connection",
+        "description": "Enter the thermostat address in the network accessible to Home Assistant. The application uses port 4000 by default.",
+        "data": {
+          "host": "IP address or hostname",
+          "port": "TCP port",
+          "name": "Device name"
+        }
+      },
+      "cloud": {
+        "title": "ELEKTROBOCK account",
+        "description": "Use the same account as in EOB PT-WIFI. The credentials are stored in Home Assistant.",
+        "data": {
+          "username": "Email / username",
+          "password": "Password"
+        }
+      },
+      "device": {
+        "title": "Choose a thermostat",
+        "data": {
+          "serial": "Thermostat"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not connect. Check the address, port, internet connection, or access from the Home Assistant network.",
+      "invalid_auth": "The account or thermostat credentials were rejected. Check that the account works in EOB PT-WIFI.",
+      "unsupported_response": "The device or API returned an unsupported format. This experimental integration may need adjustment for your firmware.",
+      "no_devices": "No compatible PT WiFi devices with a serial number were found in this account.",
+      "device_not_in_account": "The configured thermostat is not associated with this account."
+    },
+    "abort": {
+      "already_configured": "This thermostat and connection are already configured.",
+      "reconfigure_successful": "Configuration updated.",
+      "reauth_successful": "Authentication updated.",
+      "device_not_in_account": "The configured thermostat is not associated with this account."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Polling interval",
+        "description": "Minimum: 10 seconds locally and 30 seconds through the cloud.",
+        "data": {
+          "poll_interval": "Update interval in seconds"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "temperature": {
+        "name": "Temperature"
+      }
+    }
+  }
+}

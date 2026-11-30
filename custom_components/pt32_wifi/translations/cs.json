@@ -1,0 +1,68 @@
+{
+  "title": "ELEKTROBOCK PT32 WiFi",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Připojení PT32 WiFi",
+        "menu_options": {
+          "local": "Lokální síť (IP adresa)",
+          "cloud": "Cloud ELEKTROBOCK (účet)"
+        }
+      },
+      "local": {
+        "title": "Lokální připojení",
+        "description": "Zadej adresu termostatu v síti dostupné z Home Assistantu. Výchozí port v aplikaci je 4000.",
+        "data": {
+          "host": "IP adresa nebo název zařízení",
+          "port": "TCP port",
+          "name": "Název zařízení"
+        }
+      },
+      "cloud": {
+        "title": "Účet ELEKTROBOCK",
+        "description": "Použij stejný účet jako v EOB PT-WIFI. Přihlašovací údaje se uloží v Home Assistantu.",
+        "data": {
+          "username": "E-mail / uživatelské jméno",
+          "password": "Heslo"
+        }
+      },
+      "device": {
+        "title": "Výběr termostatu",
+        "data": {
+          "serial": "Termostat"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Připojení se nezdařilo. Zkontroluj adresu, port, internet a dostupnost ze sítě Home Assistantu.",
+      "invalid_auth": "Účet nebo přístupové údaje termostatu byly odmítnuty. Ověř přihlášení v aplikaci EOB PT-WIFI.",
+      "unsupported_response": "Zařízení nebo API vrátilo nepodporovaný formát. Tato experimentální integrace může vyžadovat úpravu pro tvůj firmware.",
+      "no_devices": "Účet neobsahuje kompatibilní zařízení PT WiFi se sériovým číslem.",
+      "device_not_in_account": "Nastavený termostat není přiřazen k tomuto účtu."
+    },
+    "abort": {
+      "already_configured": "Tento termostat a způsob připojení už jsou nastavené.",
+      "reconfigure_successful": "Konfigurace byla aktualizována.",
+      "reauth_successful": "Přihlašovací údaje byly aktualizovány.",
+      "device_not_in_account": "Nastavený termostat není přiřazen k tomuto účtu."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Interval aktualizace",
+        "description": "Minimum je 10 sekund lokálně a 30 sekund přes cloud.",
+        "data": {
+          "poll_interval": "Interval aktualizace v sekundách"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "temperature": {
+        "name": "Teplota"
+      }
+    }
+  }
+}

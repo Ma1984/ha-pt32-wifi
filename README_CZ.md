@@ -1,0 +1,136 @@
+# ELEKTROBOCK PT32 WiFi pro Home Assistant
+
+Experimentální HACS verze **0.2.0** vlastní integrace. [English documentation](README.md) · [Publikování na GitHubu](PUBLISHING_CZ.md).
+Podporuje dvě samostatné cesty připojení: přímo na IP adresu termostatu a přes účet ELEKTROBOCK.
+
+Integrace vznikla rozborem dodané aplikace EOB PT-WIFI 1.1.165.0. Automatické testy ověřují implementaci proti simulovanému termostatu, MQTT brokeru a HTTP API.
+**Na fyzickém PT32 WiFi ani ve skutečné instalaci Home Assistantu zatím ověřena nebyla.** První připojení proto může odhalit odlišnost firmwaru nebo cloudového API.
+
+## Co verze umí
+
+- Číst aktuální teplotu, požadovanou teplotu a stav topení.
+- Měnit požadovanou teplotu od **10 do 30 °C po 0,5 °C**.
+- Samostatně přepínat AUTO/MANU bez požadavku na novou hodnotu teploty.
+- Poskytnout entitu `climate` a samostatný teplotní `sensor`.
+- V nastavení zvolit lokální IP adresu a port nebo cloudové jméno/heslo a termostat.
+- Používat lokální a cloudovou cestu současně jako dvě samostatně pojmenovaná zařízení.
+- Měnit interval aktualizace a znovu nastavit adresu nebo účet přes uživatelské rozhraní.
+
+Změna teploty zachovává současný program a automatický/manuální režim. V AUTO jde o změnu požadované teploty; může ji později přepsat časový program termostatu.
+AUTO/MANU se přepíná samostatně. Tato verze nemění OFF/letní režim, týdenní programy, nastavení sítě ani firmware.
+Při vypnutém topení nebo letním režimu je třeba topení nejprve povolit přímo na termostatu nebo v původní aplikaci.
+
+Rozsah 10–30 °C je omezení zápisu z této integrace podle požadovaného použití; není to měřicí rozsah ani změna interních limitů termostatu.
+Platí pro ovládací kartu i automatizace a službu `climate.set_temperature`. Požadavky mimo rozsah se odmítnou před navázáním komunikace.
+Naměřená teplota nebo hodnota nastavená jiným klientem se neomezují na 10–30 °C. Pokud má PT32 například protizámrazové nastavení 3 °C, zobrazí se skutečné 3 °C.
+Hodnota 30 °C je horní mez, nikoli výchozí nebo automaticky nastavená teplota. Integrace při přidání sama požadovanou teplotu nemění.
+
+## Nezávislé ovládání teploty a režimu
+
+| Volba v HA | Režim termostatu | Význam |
+| --- | --- | --- |
+| Automaticky / `auto` | AUTO | Řízení podle uloženého programu termostatu |
+| Topení / Heat / `heat` | MANU, v původní aplikaci ikona ruky | Udržování jedné nastavené teploty |
+
+Změna teploty používá čerstvě načtený režim a ponechá ho beze změny. Přepnutí režimu je samostatný příkaz bez příznaku explicitní změny teploty;
+zachová aktuální teplotní bajt a vybraný program. V AUTO může termostat hned vyhodnotit program a zvolit jeho teplotu, kterou pak HA zobrazí.
+Při přepnutí do MANU se navíc kontroluje zachování předchozí požadované teploty. Pokud firmware vrátí jinou hodnotu, operace se nahlásí jako nepotvrzená a automaticky se neopakuje.
+
+Pro automatizace používej dvě oddělené služby:
+
+- `climate.set_temperature` s položkou `temperature` mění pouze požadovanou teplotu.
+- `climate.set_hvac_mode` s `hvac_mode: auto` nebo `hvac_mode: heat` vybírá AUTO nebo MANU.
+
+Pokud do jedné změny teploty přidáš i jiný režim, požadavek se odmítne před zápisem. Pro změnu obou hodnot pošli dvě samostatné akce.
+Když je topení OFF nebo v letním režimu, nejprve ho povol přímo na termostatu nebo v původní aplikaci.
+
+## Instalace
+
+Jde o **vlastní integraci**, nikoli doplněk Supervisoru. Není potřeba instalovat Windows aplikaci ani vlastní MQTT broker.
+
+### HACS
+
+V HACS otevři nabídku se třemi tečkami → **Custom repositories**, přidej `https://github.com/Ma1984/ha-pt32-wifi` jako **Integration**,
+stáhni **ELEKTROBOCK PT32 WiFi** a restartuj Home Assistant. Potom integraci přidej v **Nastavení → Zařízení a služby**.
+
+### Ruční instalace
+
+1. Rozbal ZIP.
+2. Zkopíruj složku `custom_components/pt32_wifi` do konfigurační složky Home Assistantu. Výsledná cesta má být `/config/custom_components/pt32_wifi/manifest.json`.
+3. Restartuj Home Assistant.
+4. Otevři **Nastavení → Zařízení a služby → Přidat integraci**.
+5. Vyhledej **ELEKTROBOCK PT32 WiFi**.
+6. Zvol **Lokální síť** nebo **Cloud ELEKTROBOCK**.
+
+Tato HACS sada cílí na Home Assistant Core 2026.3.0 a novější a obsahuje vlastní ikony integrace. Kompatibilita konkrétní instalace se ještě musí ověřit.
+Pokud se po restartu neobjeví, obnov stránku prohlížeče a zkontroluj cestu v bodu 2.
+
+### Aktualizace z verze 0.1.x
+
+Nahraď celou složku `/config/custom_components/pt32_wifi` složkou z tohoto ZIPu a restartuj Home Assistant.
+Formát uložené konfigurace se nemění; existující připojení nemusíš odstraňovat a přidávat znovu.
+Seznam změn je v `CHANGELOG.md`, podrobná kontrola předchozí verze a zbývající nejistoty jsou v `REVIEW_CZ.md`.
+
+### Lokální síť
+
+Zadej IP adresu, například `192.168.1.50`, a TCP port. **Výchozí port nalezený v aplikaci je 4000**; pokud jsi jej dříve změnil, zadej vlastní hodnotu.
+Home Assistant musí mít síťový přístup k termostatu. Heslo domácí WiFi sítě se v integraci nezadává.
+V této verzi není implementováno případné další přístupové nebo servisní heslo termostatu.
+
+Výchozí aktualizace je každých 30 sekund. Lokální cesta nevyužívá účet ani internet.
+
+### Cloud
+
+Zadej jméno/e-mail a heslo ze stejného účtu, který používáš v EOB PT-WIFI. Pak vyber termostat.
+Účet už musí mít termostat přiřazený; integrace zařízení nepáruje a neregistruje nové účty.
+
+Integrace se přihlásí do API výrobce, získá údaje termostatu a následně používá jeho MQTT broker přes TLS. Nemusíš ručně zadávat MQTT heslo ani nastavovat MQTT integraci Home Assistantu.
+Pro Home Assistant musí být dostupné `data.elektrobock.cz:443` a `mqtt.elbock.cz:8883`.
+Výchozí aktualizace je každých 60 sekund. V této první verzi se MQTT spojení otevírá na dobu jednotlivé operace.
+
+Konkrétní cesta je **HA → HTTPS API `data.elektrobock.cz` → údaje zařízení → MQTT `mqtt.elbock.cz:8883` → PT32**.
+Při MQTT připojení integrace odebírá odpovědi pro sériové číslo vybraného termostatu a odesílá do jeho tématu binární dotazy či příkazy.
+Tím původní aplikaci při běžné komunikaci nahrazuje. Přihlášení do API a přihlášení k MQTT jsou dva různé kroky.
+
+Použití `MqttPass` z API jako hesla zařízení zatím nebylo ověřené na živém účtu; aplikace obsahuje také vlastnost `MqttPassword`.
+Pokud projde přihlášení účtu, ale MQTT ho odmítne, může být potřeba upravit odvození hesla nebo formát připojení podle skutečné odpovědi.
+Taková chyba sama o sobě nedokazuje špatné heslo tvého účtu. Při přidání i opětovném přihlášení se proto ověřuje také skutečné čtení přes MQTT.
+
+Chceš-li mít obě cesty, přidej integraci podruhé a vyber druhý způsob. Použij odlišné názvy, například „Obývák Local“ a „Obývák Cloud“.
+Pro první ověření měň teplotu vždy jen z jedné cesty, aby se požadavky různých klientů nepřepisovaly.
+
+## První ověření
+
+1. Přidej integraci a porovnej aktuální i požadovanou teplotu s displejem termostatu.
+2. Pokud údaje souhlasí, změň požadovanou teplotu o 0,5 °C a ověř ji na displeji.
+3. Změna se považuje za potvrzenou až po novém načtení stavu. Při nejasné odpovědi integrace zápis automaticky neopakuje.
+4. Přepni z AUTO na **Topení / Heat (MANU)** a ověř ikonu ruky i zachování teploty na displeji.
+5. V MANU změň požadovanou teplotu a ověř, že se AUTO nezapnulo.
+6. Přepni na AUTO a porovnej stav s programem termostatu; požadovaná teplota se může změnit podle programu.
+
+Pokud zápis skončí hláškou o nepotvrzené změně, termostat ji mohl přijmout. Nejprve ověř jeho aktuální stav.
+
+## Diagnostika
+
+Při problému pošli verzi Home Assistantu, verzi firmwaru termostatu, zvolený způsob připojení a přesnou chybovou hlášku.
+V nabídce integrace lze stáhnout diagnostiku. Obsahuje rozpoznaný stav a osm stavových bajtů; neobsahuje účet, heslo, IP adresu ani MQTT přístupové údaje.
+
+Pro samotné čtení lokálního stavu je přiložen nástroj vyžadující pouze Python 3.11+ a standardní knihovnu:
+
+```shell
+python tools/pt32_probe.py --host 192.168.1.50 --port 4000
+```
+
+Nástroj neodesílá příkaz ke změně teploty. Spouštěj jej z rozbalené složky tohoto balíčku na počítači, který na termostat síťově dosáhne.
+
+## Vývoj a ověření
+
+Kód a komentáře jsou anglicky. Integrace nevyžaduje další balíčky nad standardní prostředí Home Assistantu.
+Testy používají `unittest` a `aiohttp`, které je součástí prostředí Home Assistantu.
+
+```shell
+python -m unittest discover -s tests -v
+python -m compileall -q custom_components tools tests
+```
+
+Podrobnosti o rekonstruovaném protokolu a hranicích ověření jsou v souboru `PROTOCOL.md`.

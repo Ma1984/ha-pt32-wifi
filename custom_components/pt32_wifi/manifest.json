@@ -1,0 +1,14 @@
+{
+  "domain": "pt32_wifi",
+  "name": "ELEKTROBOCK PT32 WiFi",
+  "codeowners": [
+    "@Ma1984"
+  ],
+  "config_flow": true,
+  "documentation": "https://github.com/Ma1984/ha-pt32-wifi",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/Ma1984/ha-pt32-wifi/issues",
+  "requirements": [],
+  "version": "0.2.0"
+}
