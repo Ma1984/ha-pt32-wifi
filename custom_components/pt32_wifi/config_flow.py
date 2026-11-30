@@ -80,7 +80,11 @@ class PT32WifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             user_input = dict(user_input)
             user_input[CONF_USERNAME] = user_input[CONF_USERNAME].strip()
             try:
-                account = CloudAccount(user_input[CONF_USERNAME], user_input[CONF_PASSWORD])
+                account = CloudAccount(
+                    async_get_clientsession(self.hass),
+                    user_input[CONF_USERNAME],
+                    user_input[CONF_PASSWORD]
+                )
                 self._devices = await account.devices()
                 if not self._devices:
                     errors["base"] = "no_devices"
