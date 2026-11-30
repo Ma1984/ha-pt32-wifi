@@ -184,10 +184,10 @@ class MqttSession:
                     received[:128].hex(" ")
                 )
                _LOGGER.debug(
-    "PT32 MQTT raw packet: header=0x%02X data=%s",
-    header,
-    data.hex(" ")
-)
+                    "PT32 MQTT raw packet: header=0x%02X data=%s",
+                    header,
+                    data.hex(" ")
+                )
                 for frame in decode_frames(received):
                     if frame.command & 0x7FFF == command & 0x7FFF and (command != READ_STATUS or len(frame.payload) == 8):
                         return frame
