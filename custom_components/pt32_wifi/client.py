@@ -3,6 +3,7 @@
 import asyncio
 from dataclasses import dataclass, field
 import json
+import logging
 from typing import Any
 
 import aiohttp
@@ -14,6 +15,7 @@ from .protocol import (
 
 API_URL = "https://data.elektrobock.cz"
 MAX_HTTP_BYTES = 2 * 1024 * 1024
+_LOGGER = logging.getLogger(__name__)
 
 
 def get_value(data: dict, key: str, default=None):
@@ -44,9 +46,12 @@ class CloudAccount:
         headers = {"Authorization": f"Bearer {self.token}"} if self.token else {}
         try:
             async with self.session.request(method, API_URL + path, json=body, headers=headers, timeout=aiohttp.ClientTimeout(total=15), allow_redirects=False) as response:
+                _LOGGER.debug("PT32 cloud %s %s -> HTTP %s", method, path, response.status)
                 if response.status in (401, 403):
                     raise InvalidAuth("The cloud rejected the account credentials or permissions")
                 if response.status != 200:
+                    # The body of an error response carries no token or password.
+                    _LOGGER.warning("PT32 cloud %s %s failed: HTTP %s, body: %s", method, path, response.status, (await response.text())[:300])
                     raise CannotConnect(f"The cloud returned HTTP {response.status}")
                 raw = bytearray()
                 async for chunk in response.content.iter_chunked(65536):
