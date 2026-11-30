@@ -168,55 +168,55 @@ class MqttSession:
 
     
     async def exchange(self, command: int, payload: bytes = b"") -> Frame:
-    async with asyncio.timeout(TIMEOUT):
-        request = _mqtt_string(self.topic_in) + encode_frame(command, payload)
-
-        _LOGGER.debug(
-            "PT32 MQTT request: command=0x%04X topic=%s data=%s",
-            command,
-            self.topic_in,
-            request.hex(" "),
-        )
-
-        await self.send(0x30, request)
-
-        while True:
-            header, data = await read_mqtt_packet(self.reader)
-
-            if header >> 4 != 3:
-                if header >> 4 == 14:
-                    raise CannotConnect("The cloud closed the MQTT session")
-                continue
-
-            received = await self._receive_publish(header, data)
-            if received is None:
-                continue
+        async with asyncio.timeout(TIMEOUT):
+            request = _mqtt_string(self.topic_in) + encode_frame(command, payload)
 
             _LOGGER.debug(
-                "PT32 MQTT response: header=0x%02X length=%d hex=%s",
-                header,
-                len(received),
-                received.hex(" "),
+                "PT32 MQTT request: command=0x%04X topic=%s data=%s",
+                command,
+                self.topic_in,
+                request.hex(" "),
             )
 
-            # Dočasná diagnostika Base64
-            import base64
-            try:
-                decoded = base64.b64decode(received, validate=True)
-                _LOGGER.debug(
-                    "PT32 MQTT decoded: length=%d hex=%s",
-                    len(decoded),
-                    decoded.hex(" "),
-                )
-            except Exception:
-                pass
+            await self.send(0x30, request)
 
-            for frame in decode_frames(received):
-                if (
-                    frame.command & 0x7FFF == command & 0x7FFF
-                    and (command != READ_STATUS or len(frame.payload) == 8)
-                ):
-                    return frame
+            while True:
+                header, data = await read_mqtt_packet(self.reader)
+
+                if header >> 4 != 3:
+                    if header >> 4 == 14:
+                        raise CannotConnect("The cloud closed the MQTT session")
+                    continue
+
+                received = await self._receive_publish(header, data)
+                if received is None:
+                    continue
+
+                _LOGGER.debug(
+                    "PT32 MQTT response: header=0x%02X length=%d hex=%s",
+                    header,
+                    len(received),
+                    received.hex(" "),
+                )
+
+                # Dočasná diagnostika Base64
+                import base64
+                try:
+                    decoded = base64.b64decode(received, validate=True)
+                    _LOGGER.debug(
+                        "PT32 MQTT decoded: length=%d hex=%s",
+                        len(decoded),
+                        decoded.hex(" "),
+                    )
+                except Exception:
+                    pass
+
+                for frame in decode_frames(received):
+                    if (
+                        frame.command & 0x7FFF == command & 0x7FFF
+                        and (command != READ_STATUS or len(frame.payload) == 8)
+                    ):
+                        return frame
 
 class CloudTransport:
     """Use the manufacturer's TLS broker and per-device credentials."""
