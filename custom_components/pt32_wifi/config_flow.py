@@ -1,5 +1,6 @@
 """Configure local IP/port or cloud account/device through the UI."""
 
+import logging
 import ssl
 
 import voluptuous as vol
@@ -14,6 +15,8 @@ from .client import CloudAccount, PT32Client
 from .const import CLOUD, CONF_CONNECTION, CONF_POLL_INTERVAL, CONF_SERIAL, DEFAULT_CLOUD_INTERVAL, DEFAULT_LOCAL_INTERVAL, DEFAULT_PORT, DOMAIN, LOCAL
 from .protocol import CannotConnect, InvalidAuth, PT32Error, UnsupportedResponse
 from .transport import CloudTransport, LocalTransport
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def _local_schema(defaults=None):
@@ -33,6 +36,7 @@ def _cloud_schema():
 
 
 def _error_key(error):
+    _LOGGER.debug("PT32 config flow error: %r", error)
     if isinstance(error, InvalidAuth):
         return "invalid_auth"
     if isinstance(error, UnsupportedResponse):
