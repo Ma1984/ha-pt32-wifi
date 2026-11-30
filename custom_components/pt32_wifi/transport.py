@@ -1,3 +1,195 @@
+"""Asynchronous local TCP and cloud MQTT transports, without a local broker."""
+
+from contextlib import asynccontextmanager
+import asyncio
+import base64
+import binascii
+import logging
+import secrets
+import ssl
+import struct
+
+from .protocol import (
+    CannotConnect,
+    Frame,
+    InvalidAuth,
+    MAX_PAYLOAD,
+    READ_STATUS,
+    UnsupportedResponse,
+    decode_frames,
+    encode_frame,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+TIMEOUT = 12
+MQTT_HOST = "mqtt.elbock.cz"
+MQTT_PORT = 8883
+DIAGNOSTIC_PREVIEW_BYTES = 256
+
+
+def _mqtt_string(value: str) -> bytes:
+    encoded = value.encode("utf-8")
+    if len(encoded) > 65535 or "\x00" in value:
+        raise ValueError("Invalid MQTT string")
+    return struct.pack(">H", len(encoded)) + encoded
+
+
+def mqtt_packet(header: int, payload: bytes) -> bytes:
+    """Encode MQTT's variable-length packet size."""
+    length = len(payload)
+    if length > 1048576:
+        raise ValueError("MQTT packet exceeds the integration's limit")
+    output = bytearray((header,))
+    while True:
+        digit = length % 128
+        length //= 128
+        output.append(digit | (0x80 if length else 0))
+        if not length:
+            return bytes(output) + payload
+
+
+async def read_mqtt_packet(reader: asyncio.StreamReader) -> tuple[int, bytes]:
+    header = (await reader.readexactly(1))[0]
+    length = 0
+    for index in range(4):
+        digit = (await reader.readexactly(1))[0]
+        length += (digit & 0x7F) << (index * 7)
+        if length > 1048576:
+            raise UnsupportedResponse("MQTT packet exceeds the integration's limit")
+        if not digit & 0x80:
+            return header, await reader.readexactly(length)
+    raise UnsupportedResponse("Invalid MQTT remaining length")
+
+
+def _frame_diagnostic(data: bytes) -> str:
+    """Describe possible PT32 frames for diagnostics without changing parsing."""
+    try:
+        frames = decode_frames(data)
+    except UnsupportedResponse as err:
+        return f"invalid ({err})"
+
+    if not frames:
+        return "no frames"
+    return ", ".join(
+        f"command=0x{frame.command:04X}/payload={len(frame.payload)}"
+        for frame in frames
+    )
+
+
+def _log_mqtt_payload_diagnostics(header: int, received: bytes) -> None:
+    """Log bounded raw/text/Base64 views; never use decoded data for transport."""
+    preview = received[:DIAGNOSTIC_PREVIEW_BYTES]
+    truncated = len(received) > len(preview)
+    qos = (header >> 1) & 0x03
+    retained = bool(header & 0x01)
+
+    _LOGGER.debug(
+        "PT32 MQTT PUBLISH: header=0x%02X qos=%d retain=%s payload_length=%d "
+        "raw_hex%s=%s raw_text%s=%r raw_frames=%s",
+        header,
+        qos,
+        retained,
+        len(received),
+        "_preview" if truncated else "",
+        preview.hex(" "),
+        "_preview" if truncated else "",
+        preview.decode("utf-8", errors="backslashreplace"),
+        _frame_diagnostic(received),
+    )
+
+    try:
+        decoded = base64.b64decode(received, validate=True)
+    except (binascii.Error, ValueError):
+        _LOGGER.debug("PT32 MQTT Base64 diagnostic: payload is not strict Base64")
+        return
+
+    decoded_preview = decoded[:DIAGNOSTIC_PREVIEW_BYTES]
+    decoded_truncated = len(decoded) > len(decoded_preview)
+    _LOGGER.debug(
+        "PT32 MQTT Base64 diagnostic: valid=True decoded_length=%d "
+        "decoded_hex%s=%s decoded_text%s=%r decoded_frames=%s",
+        len(decoded),
+        "_preview" if decoded_truncated else "",
+        decoded_preview.hex(" "),
+        "_preview" if decoded_truncated else "",
+        decoded_preview.decode("utf-8", errors="backslashreplace"),
+        _frame_diagnostic(decoded),
+    )
+
+
+async def _close_writer(writer: asyncio.StreamWriter) -> None:
+    writer.close()
+    try:
+        async with asyncio.timeout(2):
+            await writer.wait_closed()
+    except (OSError, TimeoutError):
+        pass
+
+
+class LocalSession:
+    """One serialized exchange stream to a thermostat."""
+
+    def __init__(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        self.reader = reader
+        self.writer = writer
+
+    async def exchange(self, command: int, payload: bytes = b"") -> Frame:
+        async with asyncio.timeout(TIMEOUT):
+            self.writer.write(encode_frame(command, payload))
+            await self.writer.drain()
+            while True:
+                header = await self.reader.readexactly(4)
+                response_command, length = struct.unpack(">HH", header)
+                if length > MAX_PAYLOAD:
+                    raise UnsupportedResponse("Local PT32 payload is too large")
+                frame = Frame(response_command, await self.reader.readexactly(length))
+                if frame.command & 0x7FFF == command & 0x7FFF and (
+                    command != READ_STATUS or len(frame.payload) == 8
+                ):
+                    return frame
+
+
+class LocalTransport:
+    """Connect only to the explicitly configured local address."""
+
+    def __init__(self, host: str, port: int = 4000) -> None:
+        self.host = host
+        self.port = port
+
+    @asynccontextmanager
+    async def session(self):
+        writer = None
+        try:
+            async with asyncio.timeout(TIMEOUT):
+                reader, writer = await asyncio.open_connection(self.host, self.port)
+            yield LocalSession(reader, writer)
+        except (OSError, TimeoutError, asyncio.IncompleteReadError, UnicodeError) as err:
+            raise CannotConnect("Local thermostat connection failed or timed out") from err
+        finally:
+            if writer is not None:
+                await _close_writer(writer)
+
+
+class MqttSession:
+    """A short-lived MQTT 3.1.1 session with confirmed subscription."""
+
+    def __init__(self, reader, writer, topic_in: str, topic_out: str) -> None:
+        self.reader = reader
+        self.writer = writer
+        self.topic_in = topic_in
+        self.topic_out = topic_out
+
+    async def send(self, header: int, body: bytes) -> None:
+        async with asyncio.timeout(TIMEOUT):
+            self.writer.write(mqtt_packet(header, body))
+            await self.writer.drain()
+
+    async def connect(self, username: str, password: str) -> None:
+        async with asyncio.timeout(TIMEOUT):
+            await self._connect(username, password)
+
+    async def _connect(self, username: str, password: str) -> None:
         client_id = "HA_PT32_" + secrets.token_hex(8)
         body = _mqtt_string("MQTT") + bytes((4, 0xC2)) + struct.pack(">H", 30)
         body += _mqtt_string(client_id) + _mqtt_string(username) + _mqtt_string(password)
