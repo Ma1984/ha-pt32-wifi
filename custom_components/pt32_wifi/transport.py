@@ -6,11 +6,12 @@ import secrets
 import ssl
 import struct
 
+import aiohttp
+
 from .protocol import CannotConnect, Frame, InvalidAuth, MAX_PAYLOAD, READ_STATUS, UnsupportedResponse, decode_frames, encode_frame
 
 TIMEOUT = 12
-MQTT_HOST = "mqtt.elbock.cz"
-MQTT_PORT = 8883
+MQTT_WS_URL = "wss://mqtt.elbock.cz:8081/wss"
 
 
 def _mqtt_string(value: str) -> bytes:
@@ -117,8 +118,8 @@ class MqttSession:
             await self._connect(username, password)
 
     async def _connect(self, username: str, password: str) -> None:
-        client_id = "HA_PT32_" + secrets.token_hex(8)
-        body = _mqtt_string("MQTT") + bytes((4, 0xC2)) + struct.pack(">H", 30)
+        client_id = "HA_" + secrets.token_hex(9)
+        body = _mqtt_string("MQTT") + bytes((4, 0xC2)) + struct.pack(">H", 60)
         body += _mqtt_string(client_id) + _mqtt_string(username) + _mqtt_string(password)
         await self.send(0x10, body)
         header, response = await read_mqtt_packet(self.reader)
@@ -178,31 +179,60 @@ class MqttSession:
                         return frame
 
 
-class CloudTransport:
-    """Use the manufacturer's TLS broker and per-device credentials."""
+class WsStream:
+    """Present a WebSocket as the reader/writer pair that MqttSession expects."""
 
-    def __init__(self, serial: int, password: str, ssl_context: ssl.SSLContext) -> None:
+    def __init__(self, ws: aiohttp.ClientWebSocketResponse) -> None:
+        self.ws = ws
+        self.buffer = bytearray()
+        self.out = bytearray()
+
+    def write(self, data: bytes) -> None:
+        self.out.extend(data)
+
+    async def drain(self) -> None:
+        if self.out:
+            data = bytes(self.out)
+            self.out.clear()
+            await self.ws.send_bytes(data)
+
+    async def readexactly(self, count: int) -> bytes:
+        while len(self.buffer) < count:
+            message = await self.ws.receive()
+            if message.type != aiohttp.WSMsgType.BINARY:
+                raise asyncio.IncompleteReadError(bytes(self.buffer), count)
+            self.buffer.extend(message.data)
+        data = bytes(self.buffer[:count])
+        del self.buffer[:count]
+        return data
+
+
+class CloudTransport:
+    """Use the manufacturer's MQTT broker over secure WebSocket and per-device credentials."""
+
+    def __init__(self, serial: int, password: str, ssl_context: ssl.SSLContext, http: aiohttp.ClientSession) -> None:
         self.serial = serial
         self.password = password
         self.ssl_context = ssl_context
+        self.http = http
 
     @asynccontextmanager
     async def session(self):
-        writer = None
+        ws = None
         try:
             async with asyncio.timeout(TIMEOUT):
-                reader, writer = await asyncio.open_connection(MQTT_HOST, MQTT_PORT, ssl=self.ssl_context, server_hostname=MQTT_HOST)
-                session = MqttSession(reader, writer, f"PTWIFI/I/{self.serial:06d}", f"PTWIFI/O/{self.serial:06d}")
+                ws = await self.http.ws_connect(MQTT_WS_URL, ssl=self.ssl_context, protocols=("mqtt",))
+                stream = WsStream(ws)
+                session = MqttSession(stream, stream, f"PTWIFI/I/{self.serial:06d}", f"PTWIFI/O/{self.serial:06d}")
                 await session.connect(f"PTWIFI_{self.serial:06d}", self.password)
             yield session
-        except (OSError, TimeoutError, asyncio.IncompleteReadError, UnicodeError) as err:
+        except (OSError, TimeoutError, aiohttp.ClientError, asyncio.IncompleteReadError, UnicodeError) as err:
             raise CannotConnect("Cloud MQTT connection failed or timed out") from err
         finally:
-            if writer is not None:
+            if ws is not None and not ws.closed:
                 try:
                     async with asyncio.timeout(2):
-                        writer.write(b"\xe0\x00")
-                        await writer.drain()
-                except (OSError, TimeoutError):
+                        await ws.send_bytes(b"\xe0\x00")
+                except (OSError, TimeoutError, aiohttp.ClientError):
                     pass
-                await _close_writer(writer)
+                await ws.close()
