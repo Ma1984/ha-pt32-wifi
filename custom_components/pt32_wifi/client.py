@@ -81,11 +81,14 @@ class CloudAccount:
         items = await self._request("GET", f"/api/UsersDevices/{user_id}")
         if not isinstance(items, list):
             raise UnsupportedResponse("Cloud device list is not an array")
+        _LOGGER.debug("PT32 cloud returned %d device item(s)", len(items))
         devices = []
         for item in items:
             if not isinstance(item, dict):
                 raise UnsupportedResponse("Invalid item in cloud device list")
             device_type = get_value(item, "DeviceType")
+            _LOGGER.debug("PT32 cloud item: type=%r serial=%r has_mqtt_pass=%s keys=%s", device_type, get_value(item, "UniqueIdentifier"),
+                          bool(get_value(item, "MqttPass")), sorted(item))
             # These types use other product topic prefixes in the supplied app.
             if not isinstance(device_type, int) or isinstance(device_type, bool) or device_type < 0 or device_type in (3, 4, 7, 8, 13, 16, 19):
                 continue
