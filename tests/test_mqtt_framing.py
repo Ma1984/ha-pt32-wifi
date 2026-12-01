@@ -115,7 +115,7 @@ class MqttFramingTests(unittest.IsolatedAsyncioTestCase):
             frame = protocol.decode_frames(raw, identified=True)[0]
             self.publish(protocol.encode_frame(frame.command, STATUS, message_id=frame.message_id))
         session = self.make_session(respond, "identified")
-        command = b"\x02\x11\x2c"
+        command = b"\x02\x01\x2c"
         await session.exchange(2, command)
         await session.exchange(protocol.READ_STATUS)
         frames = [protocol.decode_frames(raw, identified=True)[0] for raw in self.writer.requests]
@@ -125,7 +125,7 @@ class MqttFramingTests(unittest.IsolatedAsyncioTestCase):
     async def test_write_timeout_never_probes_another_format_or_repeats_a_write(self):
         session = self.make_session(lambda raw: None)
         with patch.object(transport, "TIMEOUT", 0.02), self.assertRaises(TimeoutError):
-            await session.exchange(2, b"\x02\x11\x2c")
+            await session.exchange(2, b"\x02\x01\x2c")
         self.assertEqual(len(self.writer.requests), 1)
 
     async def test_invalid_sensor_data_is_skipped_before_valid_status(self):

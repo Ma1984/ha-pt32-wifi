@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.5 — 2026-12-01
+
+- Fix unintended geolocation setback activation during ordinary temperature writes. Earlier versions incorrectly treated payload flag `0x10` as a temperature-change flag.
+- Native reflection names the corresponding constructor parameter `shouldActivateGeofencing` and field `_shouldActivateGeofencing`; keep this bit clear for temperature and AUTO/MANU controls.
+- Decode active geofencing from status byte 7, bit 6, and expose `geofencing_active` in existing entity attributes and diagnostics.
+- Refuse control writes during an existing geolocation setback; use Home in EOB PT-WIFI first. Unexpected geofencing during readback cannot confirm a write.
+- Correct simulated thermostats and golden control vectors that previously repeated the mistaken flag interpretation; add dedicated geofencing, no-write and readback tests.
+- Preserve temperature/program/mode independence by copying the fields that should stay unchanged, with the same 10–30 °C limits and no automatic write retries.
+
 ## 0.3.4 — 2026-12-01
 
 - Fix cloud entry startup after successful configuration: `async_setup_entry` passed an obsolete fourth argument to `CloudTransport`, causing a `TypeError` before the first coordinator refresh.
@@ -44,7 +53,7 @@
 ## 0.2.0 — 2026-11-30
 
 - Add independent AUTO/MANU selection through the climate entity: AUTO maps to HA `auto`, MANU to HA `heat`.
-- Mode commands retain the program and current target byte, with the explicit temperature-change flag cleared.
+- Mode commands retain the program and current target byte, with bit 4 cleared; its original temperature-change interpretation was corrected in 0.3.5.
 - Temperature changes preserve the freshly read device mode; a combined request for a different mode and target is rejected before any write.
 - Verify the resulting mode, program and MANU setpoint after a change, without automatic retries.
 - Allow AUTO to report the target selected by its schedule, without sending a separate temperature command.

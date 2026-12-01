@@ -33,4 +33,5 @@ class PT32Entity(CoordinatorEntity):
             "holiday": state.holiday,
             "holiday_planned": state.holiday_planned,
             "summer_mode": state.summer,
+            "geofencing_active": state.geofencing_active,
         }

@@ -82,8 +82,8 @@ class MqttControlTests(unittest.IsolatedAsyncioTestCase):
                 if frame.command == 2 and self.accept_write:
                     self.state[3] = frame.payload[0]
                     self.state[4] = (self.state[4] & ~1) | (frame.payload[1] & 1)
-                    if frame.payload[1] & 0x10:
-                        self.state[5] = frame.payload[2]
+                    self.state[7] = (self.state[7] & ~0x40) | ((frame.payload[1] & 0x10) << 2)
+                    self.state[5] = frame.payload[2]
                 wire = protocol.encode_frame(frame.command, bytes(self.state))
                 if self.FLAGGED_REPLIES:
                     wire = wire[:2] + bytes((wire[2] | 0x40, wire[3])) + wire[4:]
@@ -109,7 +109,7 @@ class MqttControlTests(unittest.IsolatedAsyncioTestCase):
         automatic = await self.client.set_automatic(True)
         self.assertTrue(automatic.automatic)
         self.assertEqual(automatic.target_temperature, 24)
-        self.assertEqual([payload for command, payload in self.requests if command == 2], [b"\x02\x00\x2c", b"\x02\x10\x30", b"\x02\x01\x30"])
+        self.assertEqual([payload for command, payload in self.requests if command == 2], [b"\x02\x00\x2c", b"\x02\x00\x30", b"\x02\x01\x30"])
 
     async def test_rejected_mqtt_mode_command_is_not_retried(self):
         self.accept_write = False

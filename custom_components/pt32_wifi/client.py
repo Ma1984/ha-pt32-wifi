@@ -131,7 +131,8 @@ class PT32Client:
                 try:
                     await session.exchange(WRITE_STATUS, payload)
                     after = decode_status((await session.exchange(READ_STATUS)).payload)
-                    if after.target_temperature != temperature or after.automatic != before.automatic or after.program != before.program or after.off or after.summer:
+                    if (after.target_temperature != temperature or after.automatic != before.automatic or after.program != before.program
+                            or after.off or after.summer or after.geofencing_active):
                         raise WriteUnconfirmed("The thermostat has not confirmed the requested temperature with the previous mode and program")
                     return after
                 except (PT32Error, OSError, TimeoutError, asyncio.IncompleteReadError) as err:
@@ -150,7 +151,7 @@ class PT32Client:
                 try:
                     await session.exchange(WRITE_STATUS, payload)
                     after = decode_status((await session.exchange(READ_STATUS)).payload)
-                    if after.automatic != automatic or after.program != before.program or after.off or after.summer:
+                    if after.automatic != automatic or after.program != before.program or after.off or after.summer or after.geofencing_active:
                         raise WriteUnconfirmed("The thermostat has not confirmed the requested AUTO/MANU mode")
                     if not automatic and after.target_temperature != before.target_temperature:
                         raise WriteUnconfirmed("MANU was selected but the thermostat did not preserve its previous target")

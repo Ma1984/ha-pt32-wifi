@@ -1,7 +1,7 @@
 """Integration constants."""
 
 DOMAIN = "pt32_wifi"
-VERSION = "0.3.4"
+VERSION = "0.3.5"
 CONF_CONNECTION = "connection"
 CONF_SERIAL = "serial"
 CONF_POLL_INTERVAL = "poll_interval"

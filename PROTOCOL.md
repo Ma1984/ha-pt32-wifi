@@ -69,10 +69,12 @@ Byte offsets refer to the eight-byte payload, after the four-byte frame header.
 | 6, bit 7 | Current temperature measurement error |
 | 7, bit 0 | Holiday planned |
 | 7, bit 1 | Summer mode |
+| 7, bit 6 | Geofencing setback active (`IsGeofenceTempActivated`) |
 
 The three-byte setpoint payload is `[selected_program, flags, target_times_two]`.
-Flags preserve AUTO (bit 0) and a planned holiday (bit 3); bit 4 requests a temperature change.
-Geolocation update flags remain clear. The implementation requires a valid current status before constructing a write and refuses writes in OFF/summer mode.
+Flags preserve AUTO (bit 0) and a planned holiday (bit 3). Bit 4 activates geofencing and stays clear for ordinary temperature/AUTO/MANU commands.
+The earlier temperature-change interpretation of bit 4 was wrong; see the native evidence below. Geolocation user-state bits 5/7 also stay clear.
+The implementation requires a valid current status before constructing a write and refuses writes in OFF/summer mode or an active geolocation setback.
 It reads the status again after a write and reports an unconfirmed operation if the requested target is not observed. No automatic write retry is performed.
 
 Version 0.1.1 restricts integration-originated setpoints to **10–30 °C in 0.5 °C steps**, including the HA service and direct client API.
@@ -105,9 +107,9 @@ At the time of 0.3.1, the reported decoder error was the only live-failure evide
 ## Independent AUTO/MANU control in 0.2.0
 
 The native serializer `0x02AC5570` assembles the AUTO flag in bit 0 from the same status field updated by `0x02965B70` (`IsAutoModeSelected`).
-It sets or clears the explicit temperature-change bit 4 independently, according to the message object's boolean at offset `0x08`.
+It sets or clears bit 4 according to the message object's boolean at offset `0x08`. Version 0.3.5 identifies this as geofencing activation, correcting the earlier interpretation.
 The message factory `0x029E82E0` passes that boolean through; existing callers include a false argument at `0x029F54B9`.
-This establishes separate mode/setpoint flags in the reconstructed message, not live device acceptance.
+Ordinary temperature/mode commands both keep this bit clear; copying the other fields preserves their independent behavior.
 
 The new mode-only payload is `[current_program, requested_auto | (holiday_planned << 3), unchanged_target_byte]` with bit 4 clear.
 The program, planned-holiday flag and current target byte are copied from a fresh status; geolocation-update bits remain clear.
@@ -122,6 +124,29 @@ The client uses the same lock for mode, temperature and polling operations. A se
 
 HA maps `HVACMode.AUTO` to device AUTO and `HVACMode.HEAT` to device MANU. OFF remains a reported-only state in this release.
 The HA temperature action never invokes the mode setter; a request combining a different mode with a target is rejected and must be sent as separate actions.
+
+## Geofencing correction in 0.3.5
+
+Native reflection type `SendThermStatusMessageOpt`, type record at file offset `0x00E552C6`, has field handle `0x281C11` named `_shouldActivateGeofencing`.
+Its constructor parameter record `0x2811CC` names the boolean `shouldActivateGeofencing`.
+The optional serializer `0x02AC5490` copies this boolean to the ordinary message at offset `0x08` and calls the ordinary payload serializer `0x02AC5570`.
+That serializer sets `0x10` at `0x02AC55F1–0x02AC55FA` when the boolean is true. Ordinary calls such as `0x029F70A3–0x029F70A5` pass false.
+The geolocation enter/leave path at `0x029EE270` chooses the boolean according to the location transition and logs location-specific enter/leave outcomes.
+
+The status saver reads payload byte 7, bit 6 at `0x02965021–0x02965047` and calls `0x02965900`, which updates `IsGeofenceTempActivated`.
+The captured byte 7 value `0x20` is a different bit and is not interpreted as geofencing.
+
+Versions through 0.3.4 mistakenly sent `0x10` with every temperature write and simulated devices repeated this mistaken assumption.
+Version 0.3.5 removes the bit, corrects the device simulators and adds independent expected control vectors for AUTO/MANU with and without a planned holiday.
+For example, the captured MANU/program-3 status followed by a request for 21 °C now produces raw frame `00 02 00 03 03 00 2A`.
+The previous command would have used flags `10`, requesting geofencing activation as well as supplying the target byte.
+Existing geolocation setback blocks controls before the write; it remains readable and is exposed as `geofencing_active`.
+Readback with unexpected active geofencing is unconfirmed even if target and operating mode match. No automatic corrective write or location cancellation is performed.
+
+The manufacturer's manual describes geolocation selecting a setback temperature and returning to the previous AUTO/MANU behavior when Home is restored:
+https://www.elektrobock.cz/pt32-wifi-v14-02-navod/f1115, pages 14–15.
+This explains a plausible mechanism for the reported globe/control behavior. No capture of the exact icon transition was supplied;
+disabling the integration sends no command that explicitly clears geofencing, so the precise timing of the icon disappearing is not established.
 
 ## Cloud account API
 

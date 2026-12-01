@@ -26,8 +26,8 @@ class CloudCodecTests(unittest.TestCase):
 
     def test_base64_cloud_request_has_the_native_apps_legacy_frame(self):
         self.assertEqual(transport.encode_mqtt_payload(protocol.encode_frame(0x8002), "base64"), b"gAIAAA==")
-        payload = protocol.encode_frame(2, bytes.fromhex("02112c"))
-        self.assertEqual(transport.encode_mqtt_payload(payload, "base64"), b"AAIAAwIRLA==")
+        payload = protocol.encode_frame(2, bytes.fromhex("02012c"))
+        self.assertEqual(transport.encode_mqtt_payload(payload, "base64"), b"AAIAAwIBLA==")
 
     def test_encoding_is_one_layer_and_strict(self):
         for wire in [b"not-base64!", b"N91AAgA", b"\xff\xfe"]:

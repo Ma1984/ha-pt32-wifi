@@ -97,6 +97,7 @@ class ThermostatState:
     holiday: bool
     holiday_planned: bool
     raw_payload: bytes
+    geofencing_active: bool = False
 
 
 def decode_status(payload: bytes) -> ThermostatState:
@@ -126,6 +127,7 @@ def decode_status(payload: bytes) -> ThermostatState:
         holiday=bool(payload[4] & 0x02),
         holiday_planned=bool(payload[7] & 0x01),
         raw_payload=bytes(payload),
+        geofencing_active=bool(payload[7] & 0x40),
     )
 
 
@@ -144,9 +146,11 @@ def temperature_payload(state: ThermostatState, temperature: float) -> bytes:
     validate_temperature(temperature)
     if state.off or state.summer:
         raise PT32Error("Enable heating on the thermostat before changing its setpoint")
-    # Bit 4 explicitly changes the temperature. Geolocation update bits remain
-    # clear, so this operation does not change a user's geolocation state.
-    flags = int(state.automatic) | (int(state.holiday_planned) << 3) | 0x10
+    if state.geofencing_active:
+        raise PT32Error("Geolocation setback is active; select Home in EOB PT-WIFI before changing the setpoint")
+    # Native _shouldActivateGeofencing controls bit 4. Ordinary controls keep
+    # it clear and copy the mode/program so only the requested target changes.
+    flags = int(state.automatic) | (int(state.holiday_planned) << 3)
     return bytes((state.program, flags, round(temperature * 2)))
 
 
@@ -156,9 +160,11 @@ def mode_payload(state: ThermostatState, automatic: bool) -> bytes:
         raise ValueError("Automatic mode must be a boolean")
     if state.off or state.summer:
         raise PT32Error("Enable heating on the thermostat before changing AUTO/MANU")
+    if state.geofencing_active:
+        raise PT32Error("Geolocation setback is active; select Home in EOB PT-WIFI before changing AUTO/MANU")
     if state.target_temperature is None or len(state.raw_payload) != 8:
         raise UnsupportedResponse("A valid current target is required before changing AUTO/MANU")
-    # Only the AUTO flag changes. Bit 4 remains clear: this operation does not
-    # request a new setpoint. Keep the existing target byte rather than send zero.
+    # Change only AUTO, keep geofencing activation clear, and copy the target
+    # byte rather than send a zero placeholder or another setpoint.
     flags = int(automatic) | (int(state.holiday_planned) << 3)
     return bytes((state.program, flags, state.raw_payload[5]))

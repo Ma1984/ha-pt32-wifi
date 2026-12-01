@@ -32,7 +32,7 @@ STATUS = bytes((21, 18, 0x37, 2, 1, 44, 0x40, 0))
 class ProtocolTests(unittest.TestCase):
     def test_wire_format_and_truncated_input(self):
         self.assertEqual(protocol.encode_frame(0x8002), b"\x80\x02\x00\x00")
-        self.assertEqual(protocol.encode_frame(2, b"\x02\x11\x2e"), bytes.fromhex("0002000302112e"))
+        self.assertEqual(protocol.encode_frame(2, b"\x02\x01\x2e"), bytes.fromhex("0002000302012e"))
         frames = protocol.decode_frames(protocol.encode_frame(0x8002, STATUS) + protocol.encode_frame(0x8001, b"test"))
         self.assertEqual([frame.command for frame in frames], [0x8002, 0x8001])
         for invalid in [b"\x80", bytes.fromhex("80020008") + STATUS[:7], bytes.fromhex("8002ffff")]:
@@ -58,10 +58,10 @@ class ProtocolTests(unittest.TestCase):
         raw[3] = 7
         raw[7] |= 1
         payload = protocol.temperature_payload(protocol.decode_status(raw), 23.5)
-        self.assertEqual(payload, bytes((7, 0x19, 47)))
-        self.assertEqual(payload[1] & 0xA0, 0)
+        self.assertEqual(payload, bytes((7, 0x09, 47)))
+        self.assertEqual(payload[1] & 0xB0, 0)
         raw[4] &= ~1
-        self.assertEqual(protocol.temperature_payload(protocol.decode_status(raw), 23)[1], 0x18)
+        self.assertEqual(protocol.temperature_payload(protocol.decode_status(raw), 23)[1], 0x08)
 
     def test_mode_payload_retains_target_program_and_holiday_without_temperature_flag(self):
         raw = bytearray(STATUS)
@@ -155,21 +155,24 @@ class LocalDeviceTests(unittest.IsolatedAsyncioTestCase):
                 payload = await reader.readexactly(length)
                 self.requests.append((command, payload))
                 if command == 2 and self.accept_write:
+                    previous_auto = self.status[4] & 1
+                    target_changed = self.status[5] != payload[2]
                     self.status[3] = payload[0]
                     self.status[4] = (self.status[4] & ~1) | (payload[1] & 1)
                     self.status[7] = (self.status[7] & ~1) | ((payload[1] >> 3) & 1)
-                    if payload[1] & 0x10:
-                        self.status[5] = payload[2]
-                        if self.flip_mode_on_temperature:
-                            self.status[4] ^= 1
-                    elif payload[1] & 1 and self.auto_target is not None:
+                    # The target byte sets temperature; bit 4 activates geofencing.
+                    self.status[7] = (self.status[7] & ~0x40) | ((payload[1] & 0x10) << 2)
+                    self.status[5] = payload[2]
+                    if target_changed and self.flip_mode_on_temperature:
+                        self.status[4] ^= 1
+                    if previous_auto != (payload[1] & 1) and payload[1] & 1 and self.auto_target is not None:
                         self.status[5] = round(self.auto_target * 2)
-                    elif not payload[1] & 1 and self.manual_target is not None:
+                    elif previous_auto != (payload[1] & 1) and not payload[1] & 1 and self.manual_target is not None:
                         self.status[5] = round(self.manual_target * 2)
                     if self.disconnect_after_write:
                         return
                 if command == 0x8002 and self.echo_before_status:
-                    writer.write(protocol.encode_frame(2, b"\x02\x11\x2c"))
+                    writer.write(protocol.encode_frame(2, b"\x02\x01\x2c"))
                 response = protocol.encode_frame(command, bytes(self.status))
                 writer.write(response[:2])
                 await writer.drain()
@@ -189,7 +192,7 @@ class LocalDeviceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(state.current_temperature, 21.7)
         after = await self.client.set_temperature(24.5)
         self.assertEqual(after.target_temperature, 24.5)
-        self.assertEqual(self.requests, [(0x8002, b""), (0x8002, b""), (2, b"\x02\x11\x31"), (0x8002, b"")])
+        self.assertEqual(self.requests, [(0x8002, b""), (0x8002, b""), (2, b"\x02\x01\x31"), (0x8002, b"")])
         self.assertEqual(self.connections, 2)
 
     async def test_rejected_write_is_not_reported_as_success_or_retried(self):
@@ -291,14 +294,14 @@ class LocalDeviceTests(unittest.IsolatedAsyncioTestCase):
     async def test_concurrent_mode_then_temperature_uses_the_fresh_manual_mode(self):
         await asyncio.gather(self.client.set_automatic(False), self.client.set_temperature(23))
         writes = [payload for command, payload in self.requests if command == 2]
-        self.assertEqual(writes, [b"\x02\x00\x2c", b"\x02\x10\x2e"])
+        self.assertEqual(writes, [b"\x02\x00\x2c", b"\x02\x00\x2e"])
         self.assertEqual(self.status[4] & 1, 0)
         self.assertEqual(self.status[5], 46)
 
     async def test_concurrent_temperature_then_mode_uses_the_fresh_setpoint(self):
         await asyncio.gather(self.client.set_temperature(23), self.client.set_automatic(False))
         writes = [payload for command, payload in self.requests if command == 2]
-        self.assertEqual(writes, [b"\x02\x11\x2e", b"\x02\x00\x2e"])
+        self.assertEqual(writes, [b"\x02\x01\x2e", b"\x02\x00\x2e"])
         self.assertEqual(self.status[4] & 1, 0)
         self.assertEqual(self.status[5], 46)
 
@@ -344,7 +347,7 @@ class MqttTests(unittest.IsolatedAsyncioTestCase):
             frame = protocol.encode_frame(0x8002, STATUS)
             retained = transport.mqtt_packet(0x31, topic + protocol.encode_frame(0x8002, bytes(8)))
             if self.echo_before_status:
-                writer.write(transport.mqtt_packet(0x30, topic + protocol.encode_frame(2, b"\x02\x11\x2c")))
+                writer.write(transport.mqtt_packet(0x30, topic + protocol.encode_frame(2, b"\x02\x01\x2c")))
             packet = transport.mqtt_packet(0x32, topic + b"\x00\x07" + frame)
             writer.write(retained + packet[:3])
             await writer.drain()
@@ -453,7 +456,7 @@ class TransportTimeoutTests(unittest.IsolatedAsyncioTestCase):
         writer = self.StalledWriter()
         session = transport.MqttSession(asyncio.StreamReader(), writer, "in", "out")
         with patch.object(transport, "TIMEOUT", 0.02), self.assertRaises(TimeoutError):
-            await session.exchange(2, b"\x02\x11\x2c")
+            await session.exchange(2, b"\x02\x01\x2c")
         self.assertEqual(len(writer.packets), 1)
 
     async def test_mqtt_handshake_has_its_own_timeout(self):

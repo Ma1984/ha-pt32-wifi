@@ -17,6 +17,7 @@ async def async_get_config_entry_diagnostics(hass, entry):
             "automatic": state.automatic,
             "off": state.off,
             "summer": state.summer,
+            "geofencing_active": state.geofencing_active,
             "program": state.program,
             "status_payload": state.raw_payload.hex(),
         },

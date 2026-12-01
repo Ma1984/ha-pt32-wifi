@@ -48,10 +48,10 @@ class CapturedStatusTests(unittest.TestCase):
 
     def test_captured_header_flag_is_not_copied_into_control_flags(self):
         state = protocol.decode_status(protocol.decode_frames(CAPTURED_FRAME)[0].payload)
-        self.assertEqual(protocol.temperature_payload(state, 20.5), bytes.fromhex("031029"))
+        self.assertEqual(protocol.temperature_payload(state, 20.5), bytes.fromhex("030029"))
         self.assertEqual(protocol.mode_payload(state, True), bytes.fromhex("030126"))
         self.assertEqual(protocol.encode_frame(protocol.READ_STATUS), bytes.fromhex("80020000"))
-        self.assertEqual(protocol.encode_frame(protocol.WRITE_STATUS, protocol.temperature_payload(state, 20.5)), bytes.fromhex("00020003031029"))
+        self.assertEqual(protocol.encode_frame(protocol.WRITE_STATUS, protocol.temperature_payload(state, 20.5)), bytes.fromhex("00020003030029"))
 
 
 class CapturedExchangeTests(unittest.IsolatedAsyncioTestCase):

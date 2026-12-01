@@ -1,8 +1,8 @@
-# Aktualizace na 0.3.4 přes web GitHubu
+# Aktualizace na 0.3.5 přes web GitHubu
 
 Balíček obsahuje celý repozitář a vychází z dodaného aktuálního zdrojového kódu. Existující soubory se nahrají na stejné cesty.
-Verze 0.3.4 opravuje pád po úspěšném přidání cloudové integrace: `CloudTransport.__init__() takes 4 positional arguments but 5 were given`.
-Při startu se nyní používá stejný konstruktor jako v průvodci. Zachovává se oprava příznaku `0x4000`, Base64, omezení teplot i nezávislé AUTO/MANU.
+Verze 0.3.5 opravuje nechtěnou aktivaci geolokačního útlumu při změně teploty. Příznak `0x10` byl dříve nesprávně vyložen jako příznak změny teploty.
+Balíček obsahuje i opravu startu z 0.3.4, opravu příznaku `0x4000`, Base64, omezení teplot i nezávislé AUTO/MANU.
 Historie repozitáře zůstane zachovaná. Obsahuje i doplněné soubory pro GitHub Actions ve složce `.github`.
 
 ## Nahrání zdrojového kódu
@@ -12,12 +12,12 @@ Historie repozitáře zůstane zachovaná. Obsahuje i doplněné soubory pro Git
 3. V kořeni repozitáře klikni na **Add file → Upload files**.
 4. Přetáhni do stránky **všechen obsah** rozbalené složky: `custom_components`, `tests`, `tools`, `.github` i soubory jako `hacs.json` a `README.md`.
    Nahraj obsah vnitřní složky, aby nevznikla další úroveň `ha-pt32-wifi/ha-pt32-wifi`. Samotný ZIP patří ke stažení, nikoli místo rozbalených zdrojových souborů.
-5. Zkontroluj, že seznam nahrávaných cest obsahuje `custom_components/pt32_wifi/__init__.py`, `protocol.py`, `transport.py` a `tests/test_entry_setup.py`.
+5. Zkontroluj, že seznam nahrávaných cest obsahuje `custom_components/pt32_wifi/protocol.py`, `client.py`, `entity.py`, `diagnostics.py` a `tests/test_geofencing.py`.
    Zahrň i `.github/workflows/validate.yml`. Balíček má méně než 100 souborů, takže se vejde do jednoho webového nahrání.
-6. Jako zprávu commitu zadej `Fix cloud entry startup after successful setup (0.3.4)`.
+6. Jako zprávu commitu zadej `Fix unintended geofencing activation in temperature writes (0.3.5)`.
 7. Pokud GitHub nabídne přímý zápis a jsi vlastníkem této větve, vyber **Commit directly to the main branch** a potvrď **Commit changes**.
    Při práci přes novou větev dokonči vytvořený pull request a sluč ho do `main`.
-8. V repozitáři otevři `custom_components/pt32_wifi/manifest.json` a ověř `"version": "0.3.4"`.
+8. V repozitáři otevři `custom_components/pt32_wifi/manifest.json` a ověř `"version": "0.3.5"`.
 
 Dosavadní soubory před nahráním nemaž. Není potřeba znovu zakládat repozitář ani přepisovat jeho historii.
 
@@ -25,20 +25,27 @@ Dosavadní soubory před nahráním nemaž. Není potřeba znovu zakládat repoz
 
 1. Otevři **Actions** a zkontroluj běh **Validate**. Místní testy jsou hotové; vzdálené HACS/Hassfest kontroly poběží až na GitHubu.
 2. Po úspěšných kontrolách otevři **Releases → Draft a new release**.
-3. Vytvoř nový tag `v0.3.4`, jako **Target** zvol aktualizovanou větev `main` a jako název napiš `0.3.4 — experimental`.
+3. Vytvoř nový tag `v0.3.5`, jako **Target** zvol aktualizovanou větev `main` a jako název napiš `0.3.5 — experimental`.
 4. Do popisu můžeš vložit:
 
-   > Fix the obsolete CloudTransport constructor argument in entry startup; test cloud/local setup through entity creation and retain the captured-status protocol fixes.
+   > Keep the native geofencing activation flag clear during ordinary temperature and AUTO/MANU controls. Expose active setback and guard writes while it is active.
    > PT32 firmware compatibility still requires a device test. Temperature and AUTO/MANU writes are not retried automatically.
 
 5. Klikni na **Publish release**. Starý tag ani staré vydání nepřepisuj. Samostatnou ZIP přílohu HACS při tomto nastavení nepotřebuje.
 
 ## Aktualizace v Home Assistantu
 
-V HACS stáhni verzi **0.3.4**; pokud se aktualizace ještě nenabízí, použij obnovení informací repozitáře nebo **Redownload** a vyber tuto verzi.
+V HACS stáhni verzi **0.3.5**; pokud se aktualizace ještě nenabízí, použij obnovení informací repozitáře nebo **Redownload** a vyber tuto verzi.
 Restartuj Home Assistant. Při ruční instalaci nahraď složku `/config/custom_components/pt32_wifi` složkou z balíčku a také restartuj HA.
 Uložené připojení a přihlašovací údaje se nemění. Pokud přidání integrace dříve skončilo chybou a nevznikl záznam, přidej cloudové připojení znovu.
 Pokud už záznam existuje a uvádí **Failed to set up / Needs attention**, nemaž jej. Po aktualizaci kódu a restartu se start provede znovu s uloženými údaji.
+
+## Pokud předchozí verze zobrazila globus
+
+Předchozí zápis teploty mohl nechtěně aktivovat geolokační útlum. Pokud stále běží, v původní aplikaci EOB PT-WIFI otevři Geolokaci a zvol **Jsem doma**.
+Pak v HA obnov stav a ověř atribut `geofencing_active: false`. Verze 0.3.5 aktivní útlum automaticky neruší a během něj odmítne změny teploty i AUTO/MANU s vysvětlením.
+Po aktualizaci nastav jednu teplotu v povoleném rozsahu a porovnej požadovanou hodnotu i nepřítomnost globusu v původní aplikaci.
+Vypnutí samotné integrace neposílá příkaz ke zrušení geolokace; zmizení ikony po vypnutí samo o sobě neurčuje přesný průběh stavových změn.
 
 První pokus o čtení může při hledání formátu čekat přibližně 24 sekund plus dobu připojení.
 Pokud čtení selže, v **Nastavení → Systém → Protokoly** vyhledej `PT32 cloud status validation failed` a pošli tento souhrnný řádek.

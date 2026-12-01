@@ -6,14 +6,14 @@
 
 [Update this repository through GitHub's website](UPDATE_GITHUB_CZ.md)
 
-**Experimental custom integration, version 0.3.4.** Provides a thermostat entity for a PT32 WiFi through direct local TCP or the ELEKTROBOCK cloud.
+**Experimental custom integration, version 0.3.5.** Provides a thermostat entity for a PT32 WiFi through direct local TCP or the ELEKTROBOCK cloud.
 This is an independent community project, not an official ELEKTROBOCK integration.
 
-Version 0.3.4 fixes cloud entries failing to start after successful configuration because of an obsolete transport-constructor argument.
-Upgrade and restart Home Assistant; an already saved entry can be retained. The Base64 and flagged-status fixes from 0.3.2/0.3.3 are included.
+Version 0.3.5 fixes ordinary temperature writes inadvertently activating geolocation setback. It also retains the 0.3.4 cloud startup fix and earlier Base64/header fixes.
+Upgrade and restart Home Assistant; an already saved entry can be retained. If geolocation setback is still active, select Home in EOB PT-WIFI before using the HA controls.
 
-**Hardware and live cloud compatibility are not yet verified.** Tests use simulated devices, HTTP services, MQTT brokers and small Home Assistant API doubles.
-The cloud device-password mapping and reconstructed binary protocol still need confirmation with a physical thermostat.
+The user has confirmed cloud entity loading and temperature readings; the corrected 0.3.5 control behavior and local operation still require hardware verification.
+Development tests use simulated devices, HTTP services, MQTT brokers and small Home Assistant API doubles.
 
 ## Features
 
@@ -40,10 +40,18 @@ Adding or reloading the integration does not change the target temperature.
 | `heat` / Heat | MANU, the hand icon in the original app | The thermostat holds the current fixed target. |
 
 Moving the temperature control sends a setpoint request and preserves the mode read from the thermostat immediately before the write.
-Changing AUTO/MANU uses a separate request, retains the current program and target byte and clears the explicit temperature-change flag.
+Changing AUTO/MANU uses a separate request and retains the current program and target byte. Both ordinary controls leave the geofencing-activation flag clear.
 AUTO can immediately select a different temperature from its time program; the integration reports that resulting temperature without forcing the old value back.
 When selecting MANU, a changed target in the readback is reported as unconfirmed instead of claiming that the setpoint was preserved.
 No uncertain write is automatically repeated. Selecting a mode that is already active reads fresh state without sending another mode command.
+
+## Geolocation setback
+
+Versions through 0.3.4 set payload bit 4 during temperature changes. Native metadata establishes that this bit activates geofencing; the previous interpretation was incorrect.
+This can store a requested target while activating another temperature regime, consistent with the reported globe icon and disabled temperature control in the original app.
+Version 0.3.5 keeps the bit clear. Active setback is available as `geofencing_active` on the existing entities and in diagnostics; it is not a new entity or a control switch.
+The integration reads an existing active setback but refuses temperature/AUTO/MANU writes until Home is selected in EOB PT-WIFI. It does not automatically cancel location settings.
+See the manufacturer's geolocation explanation on pages 14–15 of https://www.elektrobock.cz/pt32-wifi-v14-02-navod/f1115.
 
 Use separate actions in automations, replacing the example entity ID with your thermostat:
 

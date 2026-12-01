@@ -1,15 +1,15 @@
 # ELEKTROBOCK PT32 WiFi pro Home Assistant
 
-Experimentální HACS verze **0.3.4** vlastní integrace. [English documentation](README.md) · [Publikování na GitHubu](PUBLISHING_CZ.md).
+Experimentální HACS verze **0.3.5** vlastní integrace. [English documentation](README.md) · [Publikování na GitHubu](PUBLISHING_CZ.md).
 Podporuje dvě samostatné cesty připojení: přímo na IP adresu termostatu a přes účet ELEKTROBOCK.
 
 Pro aktualizaci existujícího repozitáře přes web použij [postup nahrání celého balíčku](UPDATE_GITHUB_CZ.md).
 
-Verze 0.3.4 opravuje pád cloudové integrace po úspěšném přidání: při startu se předával nadbytečný argument konstruktoru připojení.
-Po aktualizaci restartuj HA; uloženou integraci není potřeba mazat. Balíček obsahuje i opravy Base64 a příznaku stavové hlavičky z verzí 0.3.2/0.3.3.
+Verze 0.3.5 opravuje nechtěnou aktivaci geolokačního útlumu při změně teploty. Obsahuje i opravu startu z 0.3.4 a předchozí opravy Base64 a stavové hlavičky.
+Po aktualizaci restartuj HA; uloženou integraci můžeš ponechat. Pokud je geolokační útlum stále aktivní, nejprve v EOB PT-WIFI zvol **Jsem doma**.
 
 Integrace vznikla rozborem dodané aplikace EOB PT-WIFI 1.1.165.0. Automatické testy ověřují implementaci proti simulovanému termostatu, MQTT brokeru a HTTP API.
-**Na fyzickém PT32 WiFi ani ve skutečné instalaci Home Assistantu zatím ověřena nebyla.** První připojení proto může odhalit odlišnost firmwaru nebo cloudového API.
+Uživatel již potvrdil načítání entit a teplot přes cloud. Opravené ovládání z verze 0.3.5 a lokální cesta ještě vyžadují ověření na termostatu.
 
 ## Co verze umí
 
@@ -37,8 +37,8 @@ Hodnota 30 °C je horní mez, nikoli výchozí nebo automaticky nastavená teplo
 | Automaticky / `auto` | AUTO | Řízení podle uloženého programu termostatu |
 | Topení / Heat / `heat` | MANU, v původní aplikaci ikona ruky | Udržování jedné nastavené teploty |
 
-Změna teploty používá čerstvě načtený režim a ponechá ho beze změny. Přepnutí režimu je samostatný příkaz bez příznaku explicitní změny teploty;
-zachová aktuální teplotní bajt a vybraný program. V AUTO může termostat hned vyhodnotit program a zvolit jeho teplotu, kterou pak HA zobrazí.
+Změna teploty používá čerstvě načtený režim a ponechá ho beze změny. Přepnutí režimu zachová aktuální teplotní bajt a vybraný program.
+Obě operace ponechají příznak aktivace geolokace vypnutý. V AUTO může termostat hned vyhodnotit program a zvolit jeho teplotu, kterou pak HA zobrazí.
 Při přepnutí do MANU se navíc kontroluje zachování předchozí požadované teploty. Pokud firmware vrátí jinou hodnotu, operace se nahlásí jako nepotvrzená a automaticky se neopakuje.
 
 Pro automatizace používej dvě oddělené služby:
@@ -48,6 +48,14 @@ Pro automatizace používej dvě oddělené služby:
 
 Pokud do jedné změny teploty přidáš i jiný režim, požadavek se odmítne před zápisem. Pro změnu obou hodnot pošli dvě samostatné akce.
 Když je topení OFF nebo v letním režimu, nejprve ho povol přímo na termostatu nebo v původní aplikaci.
+
+## Globus a geolokační útlum
+
+Verze do 0.3.4 při změně teploty chybně nastavovaly příznak `0x10`. Původní aplikace jej pojmenovává `shouldActivateGeofencing`: aktivuje geolokační útlum.
+To odpovídá hlášenému globusu a zablokovanému ovládání teploty v původní aplikaci, přestože se běžná požadovaná teplota mohla uložit.
+Verze 0.3.5 příznak při běžném ovládání nezapíná. Aktivní útlum ukazuje atribut `geofencing_active` na stávajících entitách a v diagnostice; další entita nepřibývá.
+Pokud je útlum aktivní, integrace dál čte stav, ale změny teploty a AUTO/MANU odmítne s vysvětlením. V EOB PT-WIFI nejprve přepni **Cestuji / Jsem doma** na **Jsem doma**.
+Nastavená pravidla GPS ani účet se automaticky nepřepisují. Funkci popisuje výrobce na stranách 14–15 [návodu](https://www.elektrobock.cz/pt32-wifi-v14-02-navod/f1115).
 
 ## Instalace
 
