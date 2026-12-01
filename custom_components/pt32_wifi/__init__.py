@@ -29,7 +29,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             if device is None:
                 raise ConfigEntryNotReady("The configured PT32 WiFi is no longer in this account")
             context = await hass.async_add_executor_job(ssl.create_default_context)
-            transport = CloudTransport(device.serial, device.mqtt_password, context, async_get_clientsession(hass))
+            transport = CloudTransport(device.serial, device.mqtt_password, context)
         else:
             transport = LocalTransport(entry.data[CONF_HOST], entry.data[CONF_PORT])
         coordinator = PT32Coordinator(hass, entry, PT32Client(transport), account)

@@ -1,10 +1,10 @@
-# Validation — HACS repository version 0.3.3
+# Validation — HACS repository version 0.3.4
 
 Date: 2026-12-01.
 Python: 3.12.14.
 Input AppxBundle SHA-256: `2cee8c18c193beef7cfd61c655217288b96f31738640ca4436634821b3632b70`.
 
-- 97 unique tests passed using Python unittest, including eight new captured-status/boundary tests and two flagged Base64 MQTT control tests.
+- 102 unique tests passed using Python unittest, including five new entry-setup tests, eight captured-status/boundary tests and two flagged Base64 MQTT control tests.
 - Local tests exchange real TCP bytes with a simulated thermostat, including fragmented responses, serialized reads, setpoint confirmation, and refused writes.
 - MQTT tests exchange real MQTT 3.1.1 packets with a simulated broker, including subscription confirmation, ignored retained data, and QoS 1 acknowledgement.
 - HTTP tests verify application request fields, Bearer authorization, device-secret retrieval, and authentication failures against a local simulated service.
@@ -28,12 +28,19 @@ Input AppxBundle SHA-256: `2cee8c18c193beef7cfd61c655217288b96f31738640ca4436634
 - Header tests separate the observed `0x4000` flag, retain length bounds and truncation checks, and reject unsupported high bits. A real loopback TCP stream delivers the capture in fragments.
 - The earlier short captures now parse as complete, unrelated flagged frames; they still cannot become a status or a successful write acknowledgement.
 - A simulated MQTT broker returns flagged Base64 replies throughout read/write/read controls, including refused writes and independent temperature/AUTO/MANU selection.
+- Entry-setup tests execute the integration's actual `__init__.py`, real cloud/local transport constructors, client and coordinator update, followed by both entity platform setup functions.
+  HTTP account discovery, socket I/O and HA interfaces are simulated; the real Home Assistant coordinator lifecycle is not booted.
+- The cloud setup regression feeds the captured flagged MQTT status, verifies both entities report 19 °C and confirms saved entry lifecycle registration.
+  Additional cases cover local setup, rejected authentication, retryable account failure and missing-device handling before platform forwarding.
+- A separate sensitivity check temporarily restored the obsolete argument in an in-memory copy of the setup function; the new cloud setup test then reproduced the exact reported `TypeError`.
 
 The update series starts from the uploaded public-repository snapshot labeled 0.3.0. That snapshot differs from the previously prepared package:
 it contains added HTTP/MQTT diagnostic logging and the climate/temperature platforms. This update preserves that scope and restores missing repository workflow files.
 The experimental six-byte framing layout was checked against the supplied EOB WiFi source archive. That project filters other device types; this layout is not proven for PT32.
 The user supplied a complete flagged eight-byte status in the new log. Before 0.3.3, the integration rejected it by interpreting `0x4008` as an oversized length.
 The native short-frame splitter at `0x021DC050` independently establishes the four-byte header and the length byte for these replies; full flag semantics remain unknown.
+After restoring Wi-Fi, the user reported successful cloud configuration followed by a startup failure. The supplied traceback identifies the extra `CloudTransport` constructor argument in `__init__.py`.
+Version 0.3.4 removes that argument. Successful configuration establishes the user's initial status-validation step; entity loading and control operations still require confirmation after this update.
 
 No physical thermostat, live manufacturer account, live manufacturer MQTT broker, or running Home Assistant installation was available in the development environment.
 No live credentials were supplied or used. Three exact received Base64 messages are fixtures, including one complete status. Other statuses and control outcomes are reconstructed examples.

@@ -1,9 +1,12 @@
 # ELEKTROBOCK PT32 WiFi pro Home Assistant
 
-Experimentální HACS verze **0.3.3** vlastní integrace. [English documentation](README.md) · [Publikování na GitHubu](PUBLISHING_CZ.md).
+Experimentální HACS verze **0.3.4** vlastní integrace. [English documentation](README.md) · [Publikování na GitHubu](PUBLISHING_CZ.md).
 Podporuje dvě samostatné cesty připojení: přímo na IP adresu termostatu a přes účet ELEKTROBOCK.
 
 Pro aktualizaci existujícího repozitáře přes web použij [postup nahrání celého balíčku](UPDATE_GITHUB_CZ.md).
+
+Verze 0.3.4 opravuje pád cloudové integrace po úspěšném přidání: při startu se předával nadbytečný argument konstruktoru připojení.
+Po aktualizaci restartuj HA; uloženou integraci není potřeba mazat. Balíček obsahuje i opravy Base64 a příznaku stavové hlavičky z verzí 0.3.2/0.3.3.
 
 Integrace vznikla rozborem dodané aplikace EOB PT-WIFI 1.1.165.0. Automatické testy ověřují implementaci proti simulovanému termostatu, MQTT brokeru a HTTP API.
 **Na fyzickém PT32 WiFi ani ve skutečné instalaci Home Assistantu zatím ověřena nebyla.** První připojení proto může odhalit odlišnost firmwaru nebo cloudového API.

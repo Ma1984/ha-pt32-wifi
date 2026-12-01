@@ -6,8 +6,11 @@
 
 [Update this repository through GitHub's website](UPDATE_GITHUB_CZ.md)
 
-**Experimental custom integration, version 0.3.3.** Provides a thermostat entity for a PT32 WiFi through direct local TCP or the ELEKTROBOCK cloud.
+**Experimental custom integration, version 0.3.4.** Provides a thermostat entity for a PT32 WiFi through direct local TCP or the ELEKTROBOCK cloud.
 This is an independent community project, not an official ELEKTROBOCK integration.
+
+Version 0.3.4 fixes cloud entries failing to start after successful configuration because of an obsolete transport-constructor argument.
+Upgrade and restart Home Assistant; an already saved entry can be retained. The Base64 and flagged-status fixes from 0.3.2/0.3.3 are included.
 
 **Hardware and live cloud compatibility are not yet verified.** Tests use simulated devices, HTTP services, MQTT brokers and small Home Assistant API doubles.
 The cloud device-password mapping and reconstructed binary protocol still need confirmation with a physical thermostat.

@@ -3,6 +3,7 @@
 import asyncio
 from enum import IntFlag, StrEnum
 import importlib
+import importlib.util
 from pathlib import Path
 import sys
 import types
@@ -17,6 +18,10 @@ class HomeAssistantError(Exception):
 
 
 class ConfigEntryAuthFailed(HomeAssistantError):
+    pass
+
+
+class ConfigEntryNotReady(HomeAssistantError):
     pass
 
 
@@ -86,15 +91,17 @@ def module(name, **attributes):
 
 def load_adapters(name, modern=True):
     """Substitute only HA interfaces; load the actual integration's logic."""
-    namespace = module(name)
-    namespace.__path__ = [str(PACKAGE)]
+    spec = importlib.util.spec_from_file_location(name, PACKAGE / "__init__.py", submodule_search_locations=[str(PACKAGE)])
+    namespace = importlib.util.module_from_spec(spec)
     sys.modules[name] = namespace
     climate_base = type("ClimateEntity", (), {"native_temperature_unit": property(lambda self: None)} if modern else {})
     constants = {key: key.removeprefix("CONF_").lower() for key in ("CONF_HOST", "CONF_NAME", "CONF_PASSWORD", "CONF_PORT", "CONF_USERNAME")}
-    constants.update(ATTR_TEMPERATURE="temperature", PRECISION_TENTHS=0.1, UnitOfTemperature=types.SimpleNamespace(CELSIUS="°C"))
+    constants.update(ATTR_TEMPERATURE="temperature", PRECISION_TENTHS=0.1, UnitOfTemperature=types.SimpleNamespace(CELSIUS="°C"),
+                     Platform=types.SimpleNamespace(CLIMATE="climate", SENSOR="sensor"))
     vol = module("voluptuous", Schema=lambda schema: schema, Required=lambda key, **kwargs: key, In=lambda values: values, All=lambda *args: args, Coerce=lambda x: x, Range=lambda **kwargs: kwargs)
     selector = types.SimpleNamespace(TextSelector=lambda config: str, TextSelectorConfig=lambda **kwargs: kwargs, TextSelectorType=types.SimpleNamespace(PASSWORD="password"))
-    entries = module("homeassistant.config_entries", ConfigFlow=FlowBase, OptionsFlow=FlowBase, SOURCE_RECONFIGURE="reconfigure", SOURCE_REAUTH="reauth")
+    entries = module("homeassistant.config_entries", ConfigEntry=types.SimpleNamespace, ConfigFlow=FlowBase, OptionsFlow=FlowBase,
+                     SOURCE_RECONFIGURE="reconfigure", SOURCE_REAUTH="reauth")
     modules = {
         "voluptuous": vol,
         "homeassistant": module("homeassistant", config_entries=entries),
@@ -102,9 +109,12 @@ def load_adapters(name, modern=True):
         "homeassistant.components": module("homeassistant.components"),
         "homeassistant.components.climate": module("homeassistant.components.climate", ClimateEntity=climate_base, ClimateEntityFeature=ClimateFeature,
                                                    HVACMode=HVACMode, HVACAction=HVACAction, ATTR_HVAC_MODE="hvac_mode"),
+        "homeassistant.components.sensor": module("homeassistant.components.sensor", SensorEntity=type("SensorEntity", (), {}),
+                                                  SensorDeviceClass=types.SimpleNamespace(TEMPERATURE="temperature"), SensorStateClass=types.SimpleNamespace(MEASUREMENT="measurement")),
         "homeassistant.const": module("homeassistant.const", **constants),
-        "homeassistant.core": module("homeassistant.core", callback=lambda fn: fn),
-        "homeassistant.exceptions": module("homeassistant.exceptions", HomeAssistantError=HomeAssistantError, ConfigEntryAuthFailed=ConfigEntryAuthFailed),
+        "homeassistant.core": module("homeassistant.core", HomeAssistant=object, callback=lambda fn: fn),
+        "homeassistant.exceptions": module("homeassistant.exceptions", HomeAssistantError=HomeAssistantError,
+                                            ConfigEntryAuthFailed=ConfigEntryAuthFailed, ConfigEntryNotReady=ConfigEntryNotReady),
         "homeassistant.helpers": module("homeassistant.helpers", selector=selector),
         "homeassistant.helpers.aiohttp_client": module("homeassistant.helpers.aiohttp_client", async_get_clientsession=lambda hass: None),
         "homeassistant.helpers.device_registry": module("homeassistant.helpers.device_registry", DeviceInfo=dict),
@@ -115,6 +125,8 @@ def load_adapters(name, modern=True):
         flow = importlib.import_module(name + ".config_flow")
         coordinator = importlib.import_module(name + ".coordinator")
         protocol = importlib.import_module(name + ".protocol")
+        importlib.import_module(name + ".sensor")
+        spec.loader.exec_module(namespace)
     return climate, flow, coordinator, protocol
 
 

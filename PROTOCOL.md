@@ -165,6 +165,10 @@ HTTP responses are bounded to 2 MiB. Login starts without a previous Bearer toke
 
 ## Home Assistant validation
 
+Version 0.3.4 fixes a separate integration-lifecycle bug: the setup flow constructed `CloudTransport` with three arguments, but entry startup passed a fourth, obsolete HTTP-session argument.
+The resulting `TypeError` occurred after the entry was saved and before the coordinator's first refresh or entity creation. Both paths now use the same three-argument constructor.
+The user's traceback confirms this failure; it is independent of MQTT decoding. Five new setup tests cover the actual constructor and entity platform setup with simulated I/O and HA interfaces.
+
 The integration uses config entries, UI configuration, reconfiguration, reauthentication, a data-update coordinator, a climate entity, a temperature sensor, and redacted diagnostics.
 Python compilation, protocol/client tests and adapter unit tests with API doubles can run without Home Assistant.
 The climate entity uses current `native_*` temperature properties, retaining aliases only when the installed HA base class lacks the new API.

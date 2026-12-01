@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.4 — 2026-12-01
+
+- Fix cloud entry startup after successful configuration: `async_setup_entry` passed an obsolete fourth argument to `CloudTransport`, causing a `TypeError` before the first coordinator refresh.
+- Use the same three-argument constructor as the successful configuration flow. Account HTTP requests continue to use Home Assistant's shared client session.
+- Add setup-path regression tests using the real transport constructor, client, coordinator update and climate/sensor platform setup, with simulated I/O and HA interfaces.
+- Test cloud setup with the captured flagged status, local setup, authentication failure, retryable account failure and a missing device; failed setups never forward entity platforms.
+- Preserve the 0.3.3 protocol fix, saved entry data, independent temperature/AUTO/MANU controls and 10–30 °C write limits.
+
 ## 0.3.3 — 2026-12-01
 
 - Fix rejection of the actual captured status `gAJACBMAAAMAJgAg`: header field `40 08` contains the observed `0x4000` flag and an eight-byte length, not 16,392 payload bytes.
