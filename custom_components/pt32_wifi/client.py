@@ -50,8 +50,7 @@ class CloudAccount:
                 if response.status in (401, 403):
                     raise InvalidAuth("The cloud rejected the account credentials or permissions")
                 if response.status != 200:
-                    # The body of an error response carries no token or password.
-                    _LOGGER.warning("PT32 cloud %s %s failed: HTTP %s, body: %s", method, path, response.status, (await response.text())[:300])
+                    _LOGGER.warning("PT32 cloud %s %s failed: HTTP %s", method, path, response.status)
                     raise CannotConnect(f"The cloud returned HTTP {response.status}")
                 raw = bytearray()
                 async for chunk in response.content.iter_chunked(65536):

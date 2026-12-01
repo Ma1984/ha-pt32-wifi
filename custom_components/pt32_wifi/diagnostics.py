@@ -10,6 +10,7 @@ async def async_get_config_entry_diagnostics(hass, entry):
         "integration_version": VERSION,
         "connection": entry.data[CONF_CONNECTION],
         "last_update_success": coordinator.last_update_success,
+        "mqtt_exchange": getattr(coordinator.client.transport, "last_exchange", {}),
         "state": None if state is None else {
             "current_temperature": state.current_temperature,
             "target_temperature": state.target_temperature,

@@ -1,10 +1,10 @@
-# Validation — HACS repository version 0.2.0
+# Validation — HACS repository version 0.3.1
 
-Date: 2026-11-30.
+Date: 2026-12-01.
 Python: 3.12.14.
 Input AppxBundle SHA-256: `2cee8c18c193beef7cfd61c655217288b96f31738640ca4436634821b3632b70`.
 
-- 64 tests passed using Python unittest: 45 protocol/client/MQTT-control tests and 19 HA adapter unit tests.
+- 78 tests passed using Python unittest: 46 protocol/client/MQTT-control tests, 13 framing/negotiation tests and 19 HA adapter unit tests.
 - Local tests exchange real TCP bytes with a simulated thermostat, including fragmented responses, serialized reads, setpoint confirmation, and refused writes.
 - MQTT tests exchange real MQTT 3.1.1 packets with a simulated broker, including subscription confirmation, ignored retained data, and QoS 1 acknowledgement.
 - HTTP tests verify application request fields, Bearer authorization, device-secret retrieval, and authentication failures against a local simulated service.
@@ -19,6 +19,14 @@ Input AppxBundle SHA-256: `2cee8c18c193beef7cfd61c655217288b96f31738640ca4436634
 - HA adapter tests confirm AUTO/HEAT mapping, independent temperature and mode methods, rejection of combined changes, stale UI state handling and failed-mode refresh.
 - Python compilation and JSON parsing passed.
 - Archive contents were checked for CRC errors and unwanted compiled files.
+- Framing regression tests cover exact six-byte headers, truncation, concatenation, malformed/unrelated packets followed by valid status, retained data,
+  wrong request IDs, sensor validation, read-only fallback, no write retries, format caching across connections, and credential-free failure summaries.
+- A local HTTP regression test verifies that a 500-response body containing fake credentials is not written to warning logs.
+
+Version 0.3.1 starts from the uploaded public-repository snapshot labeled 0.3.0. That snapshot differs from the previously prepared package:
+it contains added HTTP/MQTT diagnostic logging and the climate/temperature platforms. This update preserves that scope and restores missing repository workflow files.
+The six-byte framing layout was checked against the supplied EOB WiFi source archive. That project filters other device types; no PT32 packet capture was available.
+The user reported a live `Incomplete or oversized PT32 payload` failure; no received bytes or complete log was available to establish its exact framing.
 
 No physical thermostat, live manufacturer account, live manufacturer MQTT broker, or running Home Assistant installation was available.
 No live credentials were supplied or used. Protocol fixtures are reconstructed examples, not recorded device traffic.

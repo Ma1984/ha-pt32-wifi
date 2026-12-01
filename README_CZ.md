@@ -1,7 +1,9 @@
 # ELEKTROBOCK PT32 WiFi pro Home Assistant
 
-Experimentální HACS verze **0.2.0** vlastní integrace. [English documentation](README.md) · [Publikování na GitHubu](PUBLISHING_CZ.md).
+Experimentální HACS verze **0.3.1** vlastní integrace. [English documentation](README.md) · [Publikování na GitHubu](PUBLISHING_CZ.md).
 Podporuje dvě samostatné cesty připojení: přímo na IP adresu termostatu a přes účet ELEKTROBOCK.
+
+Pro aktualizaci existujícího repozitáře přes web použij [postup nahrání celého balíčku](UPDATE_GITHUB_CZ.md).
 
 Integrace vznikla rozborem dodané aplikace EOB PT-WIFI 1.1.165.0. Automatické testy ověřují implementaci proti simulovanému termostatu, MQTT brokeru a HTTP API.
 **Na fyzickém PT32 WiFi ani ve skutečné instalaci Home Assistantu zatím ověřena nebyla.** První připojení proto může odhalit odlišnost firmwaru nebo cloudového API.
@@ -111,6 +113,17 @@ Pro první ověření měň teplotu vždy jen z jedné cesty, aby se požadavky 
 Pokud zápis skončí hláškou o nepotvrzené změně, termostat ji mohl přijmout. Nejprve ověř jeho aktuální stav.
 
 ## Diagnostika
+
+Verze 0.3.1 opravuje okamžité ukončení čtení při chybě `Incomplete or oversized PT32 payload`.
+Neplatnou nebo nesouvisející zprávu přeskočí a dál čeká na platný stav. Při čtení přes cloud zkouší původní čtyřbajtovou hlavičku a podle potřeby i šestibajtovou s ID požadavku.
+Odpovědi s ID se musejí shodovat s právě odeslaným požadavkem. První hledání formátu může při nulové odezvě trvat přibližně 24 sekund plus navázání spojení.
+Formát se pak pamatuje po dobu běhu cloudového připojení. Příkazy ke změně teploty nebo režimu se kvůli hledání formátu neopakují.
+Příkazy TS11/U2/PT14 se nepřebírají. Přijetí nové varianty konkrétním PT32 se stále musí ověřit na zařízení.
+
+Pokud se přidání nepodaří, otevři **Nastavení → Systém → Protokoly** a vyhledej `PT32 cloud status validation failed`.
+Řádek obsahuje počet zpráv (`publishes`), zachovaných zpráv (`retained`), neplatných rámců (`invalid_frames`), nesouvisejících odpovědí (`unmatched_frames`),
+poslední typ zprávy (`last_command`) a počet jejích bajtů (`last_payload_length`). Tento souhrn neobsahuje účet, heslo, sériové číslo ani samotný obsah zprávy.
+Původní rozšířené ladicí logování surových zpráv zůstává dostupné při zapnuté úrovni DEBUG; Base64 dekódování slouží pouze k diagnostice.
 
 Při problému pošli verzi Home Assistantu, verzi firmwaru termostatu, zvolený způsob připojení a přesnou chybovou hlášku.
 V nabídce integrace lze stáhnout diagnostiku. Obsahuje rozpoznaný stav a osm stavových bajtů; neobsahuje účet, heslo, IP adresu ani MQTT přístupové údaje.

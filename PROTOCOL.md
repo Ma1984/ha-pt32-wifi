@@ -20,7 +20,7 @@ The original app, its executable code, unrelated embedded credentials, and extra
 - Status response type has an eight-byte payload, represented by native type `0x00448D7C` and saver `0x02964C80`.
 - Status write: command `00 02`, with a three-byte payload produced by native routine `0x02AC5570`.
 
-Messages with optional identification, chained messages, service authentication, and firmware maintenance are outside this initial implementation.
+Local messages with optional identification, chained messages, service authentication, and firmware maintenance remain outside this implementation.
 The integration uses the unchained message format present in the app. A firmware that requires another format will need an adjustment after obtaining its response.
 
 ## Status payload
@@ -55,7 +55,24 @@ Reported temperatures are not clipped: valid device targets throughout its docum
 When the sensor-error flag is set, invalid measurement bytes do not discard the otherwise valid status.
 
 Read exchanges require eight payload bytes, so an empty or three-byte write acknowledgement cannot be decoded as thermostat status.
-This format does not correlate requests using message IDs. An otherwise valid non-retained status emitted by another client can still be indistinguishable from a requested response.
+Legacy framing does not correlate requests using message IDs. An otherwise valid non-retained status emitted by another client can still be indistinguishable from a requested response.
+
+## Cloud framing compatibility in 0.3.1
+
+The supplied source archive of `jakubhegr18-design/eob-wifi-hass` builds MQTT payloads as two type bytes, a two-byte request ID, a two-byte length, and data.
+It uses `MqttPass` directly and MQTT over secure WebSockets on port 8081, path `/wss`. It does not apply additional payload encryption.
+Its device filter selects TS11, U2 and PT14, not PT32. This is evidence for an EOB framing variant, not proof of PT32 firmware acceptance.
+No code from that project is redistributed here; the compatibility implementation follows the observed layout.
+
+Cloud status reads start with the existing legacy format. On timeout, or after a complete identified frame that cannot be parsed as legacy, one identified status read is attempted.
+Identified reads retain the PT32 `0x8002` request type and eight-byte status interpretation. Identified replies must match the request ID, response type and valid status data.
+Request IDs increase within a session, modulo 64000. A successful format is retained across connections of the same transport instance.
+Unknown, empty, mismatched and malformed messages cannot confirm a write. No temperature or mode write is repeated or used as a format probe.
+Incoming malformed payloads no longer immediately abort an operation; unsupported responses still fail at the bounded deadline with diagnostic counts and last observed type/length.
+Legacy mode still has no request correlation. Other command families, chained/multi-read replies and Base64 payload transport are not inferred from arbitrary incoming data.
+The MQTT TLS endpoint remains port 8883, since the user's report establishes that their broker connection reaches the payload-processing stage.
+
+The user's reported decoder error is evidence of a live failure. No raw device message was supplied, so all new packet fixtures remain synthetic.
 
 ## Independent AUTO/MANU control in 0.2.0
 

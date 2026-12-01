@@ -35,27 +35,37 @@ class WriteUnconfirmed(PT32Error):
 class Frame:
     command: int
     payload: bytes
+    message_id: int | None = None
 
 
-def encode_frame(command: int, payload: bytes = b"") -> bytes:
-    """Use the application's four-byte, big-endian header."""
+def encode_frame(command: int, payload: bytes = b"", *, message_id: int | None = None) -> bytes:
+    """Encode a legacy frame or an identified frame; local calls stay legacy."""
     if not 0 <= command <= 0xFFFF or len(payload) > MAX_PAYLOAD:
         raise ValueError("Invalid command or payload length")
+    if message_id is not None:
+        if isinstance(message_id, bool) or not isinstance(message_id, int) or not 0 <= message_id <= 65535:
+            raise ValueError("Invalid message ID")
+        return struct.pack(">HHH", command, message_id, len(payload)) + payload
     return struct.pack(">HH", command, len(payload)) + payload
 
 
-def decode_frames(data: bytes) -> list[Frame]:
+def decode_frames(data: bytes, *, identified: bool = False) -> list[Frame]:
     """Decode complete frames; reject truncation instead of guessing offsets."""
     frames = []
     position = 0
+    header_size = 6 if identified else 4
     while position < len(data):
-        if len(data) - position < 4:
+        if len(data) - position < header_size:
             raise UnsupportedResponse("Incomplete PT32 header")
-        command, length = struct.unpack_from(">HH", data, position)
-        if length > MAX_PAYLOAD or position + 4 + length > len(data):
+        if identified:
+            command, message_id, length = struct.unpack_from(">HHH", data, position)
+        else:
+            command, length = struct.unpack_from(">HH", data, position)
+            message_id = None
+        if length > MAX_PAYLOAD or position + header_size + length > len(data):
             raise UnsupportedResponse("Incomplete or oversized PT32 payload")
-        frames.append(Frame(command, data[position + 4:position + 4 + length]))
-        position += 4 + length
+        frames.append(Frame(command, data[position + header_size:position + header_size + length], message_id))
+        position += header_size + length
     return frames
 
 

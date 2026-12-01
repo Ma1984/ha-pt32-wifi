@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.1 — 2026-12-01
+
+- Build on the uploaded public-repository snapshot, retaining its HTTP and bounded raw/Base64 MQTT diagnostics.
+- Skip malformed and unrelated MQTT payloads while awaiting a valid response, instead of aborting at the first decoder error.
+- Add six-byte identified framing alongside four-byte legacy framing. Negotiate using status reads only and correlate identified replies by request ID.
+- Reuse a confirmed framing choice across the cloud transport's connections. Keep local TCP framing unchanged.
+- Never probe another framing or automatically repeat a temperature/mode write after a timeout.
+- Report MQTT message counts, unmatched types and payload lengths in connection errors and diagnostics; log setup failures without credentials or raw payloads.
+- Stop logging HTTP error-response bodies, which may contain private server diagnostics.
+- Add framing, recovery, timeout, correlation, format-cache and error-log redaction regression tests.
+- Restore repository validation workflow files and add instructions for uploading the full source tree through GitHub's website.
+- Six-byte framing is a compatibility implementation informed by the supplied EOB WiFi project; its acceptance by this PT32 firmware still needs a device test.
+
 ## 0.2.0 — 2026-11-30
 
 - Add independent AUTO/MANU selection through the climate entity: AUTO maps to HA `auto`, MANU to HA `heat`.

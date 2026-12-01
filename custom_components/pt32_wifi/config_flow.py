@@ -1,5 +1,6 @@
 """Configure local IP/port or cloud account/device through the UI."""
 
+import logging
 import ssl
 
 import voluptuous as vol
@@ -14,6 +15,8 @@ from .client import CloudAccount, PT32Client
 from .const import CLOUD, CONF_CONNECTION, CONF_POLL_INTERVAL, CONF_SERIAL, DEFAULT_CLOUD_INTERVAL, DEFAULT_LOCAL_INTERVAL, DEFAULT_PORT, DOMAIN, LOCAL
 from .protocol import CannotConnect, InvalidAuth, PT32Error, UnsupportedResponse
 from .transport import CloudTransport, LocalTransport
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def _local_schema(defaults=None):
@@ -124,7 +127,11 @@ class PT32WifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def _async_validate_device(self, device):
         context = await self.hass.async_add_executor_job(ssl.create_default_context)
-        return await PT32Client(CloudTransport(device.serial, device.mqtt_password, context)).read()
+        try:
+            return await PT32Client(CloudTransport(device.serial, device.mqtt_password, context)).read()
+        except PT32Error as err:
+            _LOGGER.warning("PT32 cloud status validation failed: %s", err)
+            raise
 
     async def async_step_reauth(self, entry_data):
         return await self.async_step_cloud()

@@ -4,7 +4,9 @@
 
 [Český návod](README_CZ.md) · [Publishing guide](PUBLISHING_CZ.md) · [Changes](CHANGELOG.md)
 
-**Experimental custom integration, version 0.2.0.** Provides a thermostat entity for a PT32 WiFi through direct local TCP or the ELEKTROBOCK cloud.
+[Update this repository through GitHub's website](UPDATE_GITHUB_CZ.md)
+
+**Experimental custom integration, version 0.3.1.** Provides a thermostat entity for a PT32 WiFi through direct local TCP or the ELEKTROBOCK cloud.
 This is an independent community project, not an official ELEKTROBOCK integration.
 
 **Hardware and live cloud compatibility are not yet verified.** Tests use simulated devices, HTTP services, MQTT brokers and small Home Assistant API doubles.
@@ -19,6 +21,7 @@ The cloud device-password mapping and reconstructed binary protocol still need c
 - Local IP/port configuration, or cloud account credentials followed by device selection.
 - A read after each write to check the resulting setpoint, without automatic write retries.
 - Configurable polling, connection reconfiguration, account reauthentication and redacted diagnostics.
+- Cloud framing negotiation using read-only requests, support for identified replies, and recovery from unrelated malformed MQTT payloads.
 
 The integration preserves the freshly read operating mode and program when constructing a setpoint write.
 It can switch AUTO/MANU separately. It does not switch OFF/summer, edit weekly schedules, pair devices, change network settings or update firmware.
@@ -90,9 +93,16 @@ HACS reads the integration directly from the repository. Do not upload only an i
 
 Copy `custom_components/pt32_wifi` from this repository into `<config>/custom_components/pt32_wifi` and restart Home Assistant.
 The installation path must contain `<config>/custom_components/pt32_wifi/manifest.json`.
-Upgrading from 0.1.1 or 0.1.2 does not require deleting existing entries; the integration domain and stored configuration format are unchanged.
+Upgrading from 0.1.x, 0.2.0 or the uploaded 0.3.0 snapshot does not require deleting existing entries; the integration domain and stored configuration format are unchanged.
 
 ## Cloud behavior and limitations
+
+Version 0.3.1 addresses the immediate `Incomplete or oversized PT32 payload` abort. It ignores unsupported payloads while waiting within a bounded timeout.
+Cloud reads try legacy framing first and then identified framing if necessary; a complete identified message can trigger the second read sooner.
+The identified format is `[type:2, request_id:2, payload_length:2, payload]`; replies must echo the request ID. The current PT32 command types remain unchanged.
+The successful format is cached for the lifetime of the cloud transport. With no response, initial negotiation can take up to about 24 seconds plus connection setup.
+Control writes use the format selected by the preceding read and are never retried automatically. Local TCP still uses the original four-byte header.
+The related EOB project targets other devices, so this compatibility change does not establish PT32 support for their command types or confirm this firmware's format.
 
 The client signs in through `https://data.elektrobock.cz`, obtains the selected device record and connects to `mqtt.elbock.cz:8883` with verified TLS.
 It subscribes to `PTWIFI/O/<serial>` and publishes binary requests to `PTWIFI/I/<serial>`, with the serial padded to at least six digits.
@@ -103,7 +113,7 @@ The original application also has an `MqttPassword` property; the complete deriv
 An API login succeeding does not establish that the MQTT credentials or firmware protocol are supported.
 Initial setup and reauthentication must complete a status read before credentials are accepted.
 
-The simple frame format does not identify individual requests. Another active client using the same device can produce an indistinguishable status response.
+Legacy frames do not identify individual requests. Another active client using the same device can produce an indistinguishable legacy status response.
 For initial validation, use one control path at a time and compare readings and resulting setpoints with the thermostat display.
 
 ## Troubleshooting
@@ -111,6 +121,8 @@ For initial validation, use one control path at a time and compare readings and 
 - Confirm that Home Assistant can reach the thermostat's TCP address, or the cloud hosts on ports 443 and 8883.
 - A connection or protocol error can indicate an unsupported firmware format or device-credential derivation, rather than an incorrect account password.
 - If a write is unconfirmed, it may have been applied. Refresh and check the display before retrying.
+- On setup failure, the HA log includes `PT32 cloud status validation failed` with MQTT message counts, the last command type and its byte length.
+- `invalid_frames` counts rejected framing or status data; `unmatched_frames` includes wrong request IDs and unrelated response types. Retained replies remain excluded.
 - If supported by the firmware, a configured local service/access password may require an additional protocol step that is not implemented.
 
 Download diagnostics from the integration entry menu and open an [issue](https://github.com/Ma1984/ha-pt32-wifi/issues) with the model,

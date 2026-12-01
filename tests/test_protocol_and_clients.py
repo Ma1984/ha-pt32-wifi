@@ -475,6 +475,7 @@ class CloudHttpTests(unittest.IsolatedAsyncioTestCase):
         self.bad_schema = False
         self.secret = "thermostat-secret"
         self.device_id = 7
+        self.error_body = None
         app = web.Application()
         app.router.add_route("*", "/{path:.*}", self.handle)
         self.runner = web.AppRunner(app)
@@ -494,6 +495,8 @@ class CloudHttpTests(unittest.IsolatedAsyncioTestCase):
     async def handle(self, request):
         data = await request.json() if request.can_read_body else None
         self.calls.append((request.method, request.path, data, request.headers.get("Authorization")))
+        if self.error_body is not None:
+            return web.Response(status=500, text=self.error_body)
         if self.reject:
             return web.Response(status=401)
         if request.path.endswith("/login"):
@@ -523,6 +526,15 @@ class CloudHttpTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(protocol.InvalidAuth) as error:
             await client.CloudAccount(self.session, "user", "sensitive-password").devices()
         self.assertNotIn("sensitive-password", str(error.exception))
+
+    async def test_server_error_body_is_not_written_to_warning_logs(self):
+        self.error_body = "debug password=sensitive-password token=private-bearer"
+        with self.assertLogs(client._LOGGER, level="WARNING") as logs:
+            with self.assertRaises(protocol.CannotConnect):
+                await client.CloudAccount(self.session, "user", "secret").devices()
+        self.assertIn("HTTP 500", str(logs.output))
+        self.assertNotIn("sensitive-password", str(logs.output))
+        self.assertNotIn("private-bearer", str(logs.output))
 
     async def test_unknown_login_schema_does_not_invent_device_data(self):
         self.bad_schema = True

@@ -16,6 +16,7 @@ from .protocol import (
     MAX_PAYLOAD,
     READ_STATUS,
     UnsupportedResponse,
+    decode_status,
     decode_frames,
     encode_frame,
 )
@@ -67,13 +68,17 @@ def _frame_diagnostic(data: bytes) -> str:
     try:
         frames = decode_frames(data)
     except UnsupportedResponse as err:
-        return f"invalid ({err})"
+        try:
+            frames = decode_frames(data, identified=True)
+        except UnsupportedResponse:
+            return f"invalid ({err})"
+        return ", ".join(f"identified command=0x{frame.command:04X}/id={frame.message_id}/payload={len(frame.payload)}" for frame in frames[:8])
 
     if not frames:
         return "no frames"
     return ", ".join(
         f"command=0x{frame.command:04X}/payload={len(frame.payload)}"
-        for frame in frames
+        for frame in frames[:8]
     )
 
 
@@ -171,14 +176,21 @@ class LocalTransport:
                 await _close_writer(writer)
 
 
+class _IdentifiedFramingDetected(Exception):
+    """A complete identified frame was observed during a legacy read probe."""
+
+
 class MqttSession:
     """A short-lived MQTT 3.1.1 session with confirmed subscription."""
 
-    def __init__(self, reader, writer, topic_in: str, topic_out: str) -> None:
+    def __init__(self, reader, writer, topic_in: str, topic_out: str, frame_format: str | None = None) -> None:
         self.reader = reader
         self.writer = writer
         self.topic_in = topic_in
         self.topic_out = topic_out
+        self.frame_format = frame_format
+        self.diagnostics = {}
+        self._message_id = secrets.randbelow(64000)
 
     async def send(self, header: int, body: bytes) -> None:
         async with asyncio.timeout(TIMEOUT):
@@ -231,41 +243,95 @@ class MqttSession:
                 raise UnsupportedResponse("Missing MQTT packet identifier")
             await self.send(0x40, data[position:position + 2])
             position += 2
-        if topic != self.topic_out or header & 1:
+        if topic != self.topic_out:
+            self.diagnostics["other_topics"] = self.diagnostics.get("other_topics", 0) + 1
+            return None
+        self.diagnostics["publishes"] = self.diagnostics.get("publishes", 0) + 1
+        _log_mqtt_payload_diagnostics(header, data[position:])
+        if header & 1:
+            self.diagnostics["retained"] = self.diagnostics.get("retained", 0) + 1
             return None
         return data[position:]
 
-    async def exchange(self, command: int, payload: bytes = b"") -> Frame:
-        async with asyncio.timeout(TIMEOUT):
-            request = _mqtt_string(self.topic_in) + encode_frame(command, payload)
-            _LOGGER.debug(
-                "PT32 MQTT request: command=0x%04X topic=%s data=%s",
-                command,
-                self.topic_in,
-                request.hex(" "),
-            )
-            await self.send(0x30, request)
+    def _failure_detail(self) -> str:
+        """Keep connection diagnostics useful without topics, credentials or data."""
+        fields = ("publishes", "retained", "invalid_frames", "unmatched_frames", "last_command", "last_payload_length")
+        attempts = "/".join(self.diagnostics.get("attempts", []))
+        return f"formats={attempts}, " + ", ".join(f"{key}={self.diagnostics.get(key, 0)}" for key in fields)
 
+    async def exchange(self, command: int, payload: bytes = b"") -> Frame:
+        """Probe framing only with status reads; never repeat a control write."""
+        self.diagnostics = {"frame_format": self.frame_format or "auto", "attempts": []}
+        formats = [self.frame_format == "identified"]
+        if command == READ_STATUS and not payload and self.frame_format != "identified":
+            formats.append(True)
+        for identified in formats:
+            self.diagnostics["attempts"].append("identified" if identified else "legacy")
+            try:
+                frame = await self._exchange_once(command, payload, identified)
+            except _IdentifiedFramingDetected:
+                continue
+            except TimeoutError:
+                if command != READ_STATUS or payload:
+                    self.diagnostics["result"] = "write_timeout"
+                    raise
+                continue
+            except (asyncio.IncompleteReadError, ConnectionError) as err:
+                raise CannotConnect(f"MQTT connection closed while waiting for PT32 status; {self._failure_detail()}") from err
+            else:
+                self.frame_format = "identified" if identified else "legacy"
+                self.diagnostics["frame_format"] = self.frame_format
+                self.diagnostics["result"] = "confirmed"
+                return frame
+        self.diagnostics["result"] = "no_matching_response"
+        detail = f"MQTT connected, but no matching PT32 response to 0x{command:04X}; {self._failure_detail()}"
+        if self.diagnostics.get("invalid_frames") or self.diagnostics.get("unmatched_frames"):
+            raise UnsupportedResponse(detail)
+        raise CannotConnect(detail)
+
+    async def _exchange_once(self, command: int, payload: bytes, identified: bool) -> Frame:
+        async with asyncio.timeout(TIMEOUT):
+            self._message_id = (self._message_id + 1) % 64000
+            message_id = self._message_id if identified else None
+            request = encode_frame(command, payload, message_id=message_id)
+            _LOGGER.debug("PT32 MQTT request: command=0x%04X format=%s message_id=%s", command, "identified" if identified else "legacy", message_id)
+            await self.send(0x30, _mqtt_string(self.topic_in) + request)
             while True:
                 header, data = await read_mqtt_packet(self.reader)
                 if header >> 4 != 3:
                     if header >> 4 == 14:
                         raise CannotConnect("The cloud closed the MQTT session")
                     continue
-
                 received = await self._receive_publish(header, data)
                 if received is None:
                     continue
-
-                _log_mqtt_payload_diagnostics(header, received)
-
-                # IMPORTANT: Keep parsing the original bytes. Base64 output above
-                # is diagnostic only until its use is established from evidence.
-                for frame in decode_frames(received):
-                    if frame.command & 0x7FFF == command & 0x7FFF and (
-                        command != READ_STATUS or len(frame.payload) == 8
-                    ):
+                self.diagnostics["last_payload_length"] = len(received)
+                self.diagnostics["last_command"] = f"0x{int.from_bytes(received[:2], 'big'):04X}" if len(received) >= 2 else "short"
+                try:
+                    frames = decode_frames(received, identified=identified)
+                except UnsupportedResponse:
+                    self.diagnostics["invalid_frames"] = self.diagnostics.get("invalid_frames", 0) + 1
+                    # The other framing is a read-negotiation hint, never a write acknowledgement.
+                    if not identified and command == READ_STATUS and not payload:
+                        try:
+                            candidates = decode_frames(received, identified=True)
+                        except UnsupportedResponse:
+                            pass
+                        else:
+                            if candidates:
+                                raise _IdentifiedFramingDetected
+                    continue
+                for frame in frames:
+                    if (frame.command & 0x7FFF == command & 0x7FFF and frame.message_id == message_id
+                            and (command != READ_STATUS or len(frame.payload) == 8)):
+                        if command == READ_STATUS:
+                            try:
+                                decode_status(frame.payload)
+                            except UnsupportedResponse:
+                                self.diagnostics["invalid_frames"] = self.diagnostics.get("invalid_frames", 0) + 1
+                                continue
                         return frame
+                    self.diagnostics["unmatched_frames"] = self.diagnostics.get("unmatched_frames", 0) + 1
 
 
 class CloudTransport:
@@ -275,10 +341,13 @@ class CloudTransport:
         self.serial = serial
         self.password = password
         self.ssl_context = ssl_context
+        self.frame_format: str | None = None
+        self.last_exchange = {}
 
     @asynccontextmanager
     async def session(self):
         writer = None
+        session = None
         try:
             async with asyncio.timeout(TIMEOUT):
                 reader, writer = await asyncio.open_connection(
@@ -292,12 +361,17 @@ class CloudTransport:
                     writer,
                     f"PTWIFI/I/{self.serial:06d}",
                     f"PTWIFI/O/{self.serial:06d}",
+                    self.frame_format,
                 )
                 await session.connect(f"PTWIFI_{self.serial:06d}", self.password)
             yield session
         except (OSError, TimeoutError, asyncio.IncompleteReadError, UnicodeError) as err:
             raise CannotConnect("Cloud MQTT connection failed or timed out") from err
         finally:
+            if session is not None:
+                self.frame_format = session.frame_format
+                self.last_exchange = dict(session.diagnostics)
+                _LOGGER.debug("PT32 MQTT exchange summary: %s", self.last_exchange)
             if writer is not None:
                 try:
                     async with asyncio.timeout(2):
