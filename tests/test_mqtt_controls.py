@@ -1,6 +1,7 @@
 """Exercise independent controls over MQTT using a loopback broker and device."""
 
 import asyncio
+import base64
 from contextlib import asynccontextmanager
 import importlib
 from pathlib import Path
@@ -19,6 +20,8 @@ STATUS = bytes((21, 18, 0x37, 2, 1, 44, 0x40, 0))
 
 
 class MqttControlTests(unittest.IsolatedAsyncioTestCase):
+    PAYLOAD_ENCODING = "raw"
+
     async def asyncSetUp(self):
         self.state = bytearray(STATUS)
         self.requests = []
@@ -40,7 +43,7 @@ class MqttControlTests(unittest.IsolatedAsyncioTestCase):
     async def session(self):
         reader, writer = await asyncio.open_connection("127.0.0.1", self.port)
         try:
-            session = transport.MqttSession(reader, writer, "PTWIFI/I/123456", "PTWIFI/O/123456")
+            session = transport.MqttSession(reader, writer, "PTWIFI/I/123456", "PTWIFI/O/123456", payload_encoding=self.PAYLOAD_ENCODING)
             await session.connect("PTWIFI_123456", "synthetic-device-secret")
             yield session
         finally:
@@ -68,7 +71,10 @@ class MqttControlTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(header, 0x30)
                 topic_size = int.from_bytes(body[:2], "big")
                 self.assertEqual(body[2:2 + topic_size].decode(), "PTWIFI/I/123456")
-                frames = protocol.decode_frames(body[2 + topic_size:])
+                wire = body[2 + topic_size:]
+                if self.PAYLOAD_ENCODING == "base64":
+                    wire = base64.b64decode(wire, validate=True)
+                frames = protocol.decode_frames(wire)
                 self.assertEqual(len(frames), 1)
                 frame = frames[0]
                 self.requests.append((frame.command, frame.payload))
@@ -77,7 +83,10 @@ class MqttControlTests(unittest.IsolatedAsyncioTestCase):
                     self.state[4] = (self.state[4] & ~1) | (frame.payload[1] & 1)
                     if frame.payload[1] & 0x10:
                         self.state[5] = frame.payload[2]
-                response = transport._mqtt_string("PTWIFI/O/123456") + protocol.encode_frame(frame.command, bytes(self.state))
+                wire = protocol.encode_frame(frame.command, bytes(self.state))
+                if self.PAYLOAD_ENCODING == "base64":
+                    wire = base64.b64encode(wire)
+                response = transport._mqtt_string("PTWIFI/O/123456") + wire
                 writer.write(transport.mqtt_packet(0x30, response))
                 await writer.drain()
         except asyncio.IncompleteReadError:
@@ -104,3 +113,9 @@ class MqttControlTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(protocol.WriteUnconfirmed):
             await self.client.set_automatic(False)
         self.assertEqual(sum(command == 2 for command, _ in self.requests), 1)
+
+
+class Base64MqttControlTests(MqttControlTests):
+    """Use actual MQTT packets with the PT32 cloud's Base64 transport layer."""
+
+    PAYLOAD_ENCODING = "base64"

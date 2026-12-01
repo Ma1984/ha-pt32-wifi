@@ -1,6 +1,6 @@
 # ELEKTROBOCK PT32 WiFi pro Home Assistant
 
-Experimentální HACS verze **0.3.1** vlastní integrace. [English documentation](README.md) · [Publikování na GitHubu](PUBLISHING_CZ.md).
+Experimentální HACS verze **0.3.2** vlastní integrace. [English documentation](README.md) · [Publikování na GitHubu](PUBLISHING_CZ.md).
 Podporuje dvě samostatné cesty připojení: přímo na IP adresu termostatu a přes účet ELEKTROBOCK.
 
 Pro aktualizaci existujícího repozitáře přes web použij [postup nahrání celého balíčku](UPDATE_GITHUB_CZ.md).
@@ -91,7 +91,7 @@ Pro Home Assistant musí být dostupné `data.elektrobock.cz:443` a `mqtt.elbock
 Výchozí aktualizace je každých 60 sekund. V této první verzi se MQTT spojení otevírá na dobu jednotlivé operace.
 
 Konkrétní cesta je **HA → HTTPS API `data.elektrobock.cz` → údaje zařízení → MQTT `mqtt.elbock.cz:8883` → PT32**.
-Při MQTT připojení integrace odebírá odpovědi pro sériové číslo vybraného termostatu a odesílá do jeho tématu binární dotazy či příkazy.
+Při MQTT připojení integrace odebírá odpovědi pro sériové číslo vybraného termostatu a odesílá do jeho tématu binární dotazy či příkazy zakódované jako Base64.
 Tím původní aplikaci při běžné komunikaci nahrazuje. Přihlášení do API a přihlášení k MQTT jsou dva různé kroky.
 
 Použití `MqttPass` z API jako hesla zařízení zatím nebylo ověřené na živém účtu; aplikace obsahuje také vlastnost `MqttPassword`.
@@ -114,7 +114,14 @@ Pokud zápis skončí hláškou o nepotvrzené změně, termostat ji mohl přijm
 
 ## Diagnostika
 
-Verze 0.3.1 opravuje okamžité ukončení čtení při chybě `Incomplete or oversized PT32 payload`.
+Ve verzi 0.3.2 se zprávy přes cloud odesílají i přijímají jako **Base64**. Dosavadní ladicí výpis Base64 pouze zobrazoval, ale čtení dál zpracovávalo původní text.
+To byla potvrzená chyba. Dotaz `80 02 00 00` se nově odešle jako `gAIAAA==`; lokální TCP zůstává binární.
+Správnost této odchozí vrstvy byla ověřena i v rozebrané původní PT32 aplikaci.
+Dodané vzorky `N91AAgAg` a `N+lAAn//` se dekódují na šest bajtů a nejsou osmibajtovým stavem teploty.
+Jejich úplné rozložení zatím neznáme. Neodstraňujeme z nich odhadem první bajty a nevykládáme je jako teplotu.
+Samotná délka těchto vzorků nepotvrzuje šestibajtovou hlavičku převzatou z jiného projektu. Odpověď s platným stavem z termostatu je stále potřeba ověřit.
+
+Verze 0.3.2 opravuje okamžité ukončení čtení při chybě `Incomplete or oversized PT32 payload`.
 Neplatnou nebo nesouvisející zprávu přeskočí a dál čeká na platný stav. Při čtení přes cloud zkouší původní čtyřbajtovou hlavičku a podle potřeby i šestibajtovou s ID požadavku.
 Odpovědi s ID se musejí shodovat s právě odeslaným požadavkem. První hledání formátu může při nulové odezvě trvat přibližně 24 sekund plus navázání spojení.
 Formát se pak pamatuje po dobu běhu cloudového připojení. Příkazy ke změně teploty nebo režimu se kvůli hledání formátu neopakují.
@@ -122,8 +129,9 @@ Příkazy TS11/U2/PT14 se nepřebírají. Přijetí nové varianty konkrétním 
 
 Pokud se přidání nepodaří, otevři **Nastavení → Systém → Protokoly** a vyhledej `PT32 cloud status validation failed`.
 Řádek obsahuje počet zpráv (`publishes`), zachovaných zpráv (`retained`), neplatných rámců (`invalid_frames`), nesouvisejících odpovědí (`unmatched_frames`),
-poslední typ zprávy (`last_command`) a počet jejích bajtů (`last_payload_length`). Tento souhrn neobsahuje účet, heslo, sériové číslo ani samotný obsah zprávy.
-Původní rozšířené ladicí logování surových zpráv zůstává dostupné při zapnuté úrovni DEBUG; Base64 dekódování slouží pouze k diagnostice.
+první dva dekódované bajty (`last_command`) a počet dekódovaných bajtů (`last_payload_length`). U neznámého formátu nemusí první dva bajty představovat skutečný typ zprávy.
+Diagnostika také uvádí `payload_encoding: base64` a původní délku textu `last_wire_payload_length`.
+Tento souhrn neobsahuje účet, heslo, sériové číslo ani samotný obsah zprávy. Rozšířené ladicí logování surových zpráv zůstává dostupné při zapnuté úrovni DEBUG.
 
 Při problému pošli verzi Home Assistantu, verzi firmwaru termostatu, zvolený způsob připojení a přesnou chybovou hlášku.
 V nabídce integrace lze stáhnout diagnostiku. Obsahuje rozpoznaný stav a osm stavových bajtů; neobsahuje účet, heslo, IP adresu ani MQTT přístupové údaje.

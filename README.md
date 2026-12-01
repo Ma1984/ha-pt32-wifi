@@ -6,7 +6,7 @@
 
 [Update this repository through GitHub's website](UPDATE_GITHUB_CZ.md)
 
-**Experimental custom integration, version 0.3.1.** Provides a thermostat entity for a PT32 WiFi through direct local TCP or the ELEKTROBOCK cloud.
+**Experimental custom integration, version 0.3.2.** Provides a thermostat entity for a PT32 WiFi through direct local TCP or the ELEKTROBOCK cloud.
 This is an independent community project, not an official ELEKTROBOCK integration.
 
 **Hardware and live cloud compatibility are not yet verified.** Tests use simulated devices, HTTP services, MQTT brokers and small Home Assistant API doubles.
@@ -97,7 +97,12 @@ Upgrading from 0.1.x, 0.2.0 or the uploaded 0.3.0 snapshot does not require dele
 
 ## Cloud behavior and limitations
 
-Version 0.3.1 addresses the immediate `Incomplete or oversized PT32 payload` abort. It ignores unsupported payloads while waiting within a bounded timeout.
+Version 0.3.2 fixes the confirmed missing transport layer: outgoing cloud frames are Base64-encoded and incoming payloads are Base64-decoded before parsing.
+The legacy status query is sent as `gAIAAA==`, representing `80 02 00 00`. Base64 is an encoding, not an additional encryption algorithm; TLS protects the connection.
+The native PT32 app's message getter confirms this outgoing encoding for PT32 cloud communication. The supplied short replies are not valid temperature status data.
+Their complete remaining layout is not established, so this release does not strip unknown prefixes or reinterpret them as temperatures.
+
+Version 0.3.2 addresses the immediate `Incomplete or oversized PT32 payload` abort. It ignores unsupported payloads while waiting within a bounded timeout.
 Cloud reads try legacy framing first and then identified framing if necessary; a complete identified message can trigger the second read sooner.
 The identified format is `[type:2, request_id:2, payload_length:2, payload]`; replies must echo the request ID. The current PT32 command types remain unchanged.
 The successful format is cached for the lifetime of the cloud transport. With no response, initial negotiation can take up to about 24 seconds plus connection setup.
@@ -105,7 +110,7 @@ Control writes use the format selected by the preceding read and are never retri
 The related EOB project targets other devices, so this compatibility change does not establish PT32 support for their command types or confirm this firmware's format.
 
 The client signs in through `https://data.elektrobock.cz`, obtains the selected device record and connects to `mqtt.elbock.cz:8883` with verified TLS.
-It subscribes to `PTWIFI/O/<serial>` and publishes binary requests to `PTWIFI/I/<serial>`, with the serial padded to at least six digits.
+It subscribes to `PTWIFI/O/<serial>` and publishes Base64-encoded binary requests to `PTWIFI/I/<serial>`, with the serial padded to at least six digits.
 The manufacturer's broker is separate from any MQTT broker configured in Home Assistant.
 
 The current implementation uses the API record's nonempty `MqttPass` as the device MQTT password.

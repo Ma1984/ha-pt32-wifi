@@ -1,6 +1,7 @@
 """Exercise framing negotiation and malformed MQTT payloads with scripted packets."""
 
 import asyncio
+import base64
 import struct
 import unittest
 from unittest.mock import AsyncMock, patch
@@ -173,10 +174,11 @@ class MqttFramingTests(unittest.IsolatedAsyncioTestCase):
             reader.feed_data(bytes.fromhex("200200009003000100"))
 
             def respond(raw):
+                raw = base64.b64decode(raw, validate=True)
                 topic = transport._mqtt_string("PTWIFI/O/123456")
                 message_id = 1234 if len(raw) == 4 else protocol.decode_frames(raw, identified=True)[0].message_id
                 response = protocol.encode_frame(0x8002, STATUS, message_id=message_id)
-                reader.feed_data(transport.mqtt_packet(0x30, topic + response))
+                reader.feed_data(transport.mqtt_packet(0x30, topic + base64.b64encode(response)))
 
             writer = PacketWriter(respond)
             connections.append(writer)

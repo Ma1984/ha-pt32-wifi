@@ -5,8 +5,9 @@
 Input: the user-supplied EOB PT-WIFI AppxBundle, identity version 1.1.165.0, application package `Pt32WifiMqtt.UWP_1.1.165.0_x86.appx`.
 The executable DLL uses .NET Native and has no CLR IL metadata. Native reflection metadata and selected x86 routines were inspected without executing the application.
 
-The protocol below is reconstructed from those routines. It has **not** been verified against a physical thermostat, a packet capture, the live manufacturer account API, or a running Home Assistant instance.
-All test devices, HTTP responses, and MQTT responses are synthetic. Passing tests establishes consistency of this implementation, not compatibility with every device or current server deployment.
+The protocol below is reconstructed from those routines. Complete operation has **not** been verified against a physical thermostat, the live manufacturer account API, or a running Home Assistant instance.
+Two short received MQTT payloads were supplied in the user's log for 0.3.2. Test devices, HTTP responses and successful temperature-status responses remain synthetic.
+Passing tests establishes consistency of this implementation, not compatibility with every device or current server deployment.
 
 The original app, its executable code, unrelated embedded credentials, and extracted resources are not redistributed in this package.
 
@@ -69,10 +70,11 @@ Identified reads retain the PT32 `0x8002` request type and eight-byte status int
 Request IDs increase within a session, modulo 64000. A successful format is retained across connections of the same transport instance.
 Unknown, empty, mismatched and malformed messages cannot confirm a write. No temperature or mode write is repeated or used as a format probe.
 Incoming malformed payloads no longer immediately abort an operation; unsupported responses still fail at the bounded deadline with diagnostic counts and last observed type/length.
-Legacy mode still has no request correlation. Other command families, chained/multi-read replies and Base64 payload transport are not inferred from arbitrary incoming data.
+Legacy mode still has no request correlation. Other command families and chained/multi-read replies are not inferred from arbitrary incoming data.
+Version 0.3.2 establishes the Base64 transport separately from this experimental framing variant, using received samples and the native PT32 app.
 The MQTT TLS endpoint remains port 8883, since the user's report establishes that their broker connection reaches the payload-processing stage.
 
-The user's reported decoder error is evidence of a live failure. No raw device message was supplied, so all new packet fixtures remain synthetic.
+At the time of 0.3.1, the reported decoder error was the only live-failure evidence; its framing fixtures were synthetic. The later samples are documented below for 0.3.2.
 
 ## Independent AUTO/MANU control in 0.2.0
 
@@ -111,13 +113,18 @@ No credentials were supplied and no live account login was attempted during deve
 
 ## Cloud MQTT
 
+- Since 0.3.2, encode outgoing frames as standard Base64 ASCII and strictly decode incoming Base64 before parsing. The raw local TCP path is separate.
+- Native type `0x004E971C` is the reflected `PhPtProtocolMessageDataGetterService`; its sealed relative slots resolve to `0x02AE2DF0` and `0x02AE2EA0`.
+  The former calls the raw frame serializer, then the Base64/string-to-bytes path for cloud connection type 2 and PT32 device type 0 (among other listed types).
+  The raw serializer writes two type bytes, two big-endian length bytes and the payload. Status read therefore becomes the ASCII bytes `gAIAAA==`.
+- This establishes the outgoing Base64 layer in the supplied PT32 app, independently of the related TS11 project's raw MQTT implementation.
 - Manufacturer broker: `mqtt.elbock.cz`, TLS port **8883**, found in `0x029A8060`.
 - Device username: `PTWIFI_<serial padded to at least six decimal digits>`; formatter `0x029A9130`.
 - Device password comes from the authenticated device record.
 - The implementation currently uses the record's nonempty `MqttPass` field. The app also reflects a `MqttPassword` getter; complete credential derivation remains unverified.
 - The observed base-model field at offset `0x58` is copied by `0x029F2200` and returned directly by `0x02992F10` / thunk `0x02E33B2C`.
   This alone does not establish every derived-model getter, server response, or legacy-device fallback.
-- Publish binary frames to `PTWIFI/I/<serial padded to at least six decimal digits>`.
+- Publish Base64-encoded binary frames to `PTWIFI/I/<serial padded to at least six decimal digits>`.
 - Subscribe to `PTWIFI/O/<serial padded to at least six decimal digits>`.
 - Topic formatter: `0x021DCAC0`; direction selection: native send `0x021DC720` and subscription setup `0x029A8060`.
 - The integration generates a separate random MQTT client ID; it does not reuse the official app's session ID.
@@ -142,3 +149,18 @@ Reference documentation consulted:
 - https://developers.home-assistant.io/docs/config_entries_config_flow_handler/
 - https://developers.home-assistant.io/docs/integration_fetching_data/
 - https://www.elektrobock.cz/pt32-wifi-v14-02-navod/f1115
+
+## Captured replies supplied for 0.3.2
+
+The user supplied these two MQTT PUBLISH payloads, both QoS 0 and not retained:
+
+| Wire ASCII | Strict Base64 decoding |
+| --- | --- |
+| `N91AAgAg` | `37 dd 40 02 00 20` |
+| `N+lAAn//` | `37 e9 40 02 7f ff` |
+
+These are actual received transport samples, not synthetic status fixtures. Neither is an eight-byte thermostat status payload or a complete frame under the existing strict parsers.
+The embedded `40 02` resembles an error type in the related device family, but its offset, prefix and remaining fields have not been established for this PT32.
+The implementation does not invent a temperature, strip two bytes or label these as successful read/write acknowledgements.
+Regression tests preserve both exact samples, verify strict single-layer decoding, and ensure the short samples cannot satisfy a status read.
+Successful status examples and simulated broker responses remain synthetic; device-side acceptance of the corrected outgoing request still needs confirmation.

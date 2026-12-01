@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.2 — 2026-12-01
+
+- Encode outgoing PT32 cloud frames as Base64 text and decode incoming cloud payloads before frame parsing. Version 0.3.1 only displayed Base64 diagnostically.
+- Confirm the outgoing Base64 path in the supplied PT32 application's native message getter, rather than infer it from the related TS11 project.
+- Keep local TCP binary and preserve independent temperature/AUTO/MANU controls, write confirmation and 10–30 °C limits.
+- Regress the exact supplied payloads `N91AAgAg` and `N+lAAn//`; these decode to short non-status messages and must never become temperature readings.
+- Add loopback MQTT control tests with actual Base64 wire payloads, strict single-layer decoding and separate wire/decoded payload lengths in diagnostics.
+- Retain bounded malformed-message handling and the experimental identified-framing probe from 0.3.1; the captured six-byte messages do not prove that framing variant.
+- No successful device status payload was supplied; complete firmware compatibility remains unverified.
+
 ## 0.3.1 — 2026-12-01
 
 - Build on the uploaded public-repository snapshot, retaining its HTTP and bounded raw/Base64 MQTT diagnostics.

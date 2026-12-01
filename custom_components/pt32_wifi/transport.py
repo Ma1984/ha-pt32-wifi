@@ -29,6 +29,27 @@ MQTT_PORT = 8883
 DIAGNOSTIC_PREVIEW_BYTES = 256
 
 
+def encode_mqtt_payload(data: bytes, encoding: str) -> bytes:
+    """The PT32 cloud uses Base64 text; local TCP bypasses this codec."""
+    if encoding == "base64":
+        return base64.b64encode(data)
+    if encoding == "raw":
+        return data
+    raise ValueError("Unsupported MQTT payload encoding")
+
+
+def decode_mqtt_payload(data: bytes, encoding: str) -> bytes:
+    """Decode one explicit transport layer without guessing frame offsets."""
+    if encoding == "raw":
+        return data
+    if encoding != "base64":
+        raise ValueError("Unsupported MQTT payload encoding")
+    try:
+        return base64.b64decode(data, validate=True)
+    except (binascii.Error, ValueError) as err:
+        raise UnsupportedResponse("The PT32 cloud payload is not valid Base64") from err
+
+
 def _mqtt_string(value: str) -> bytes:
     encoded = value.encode("utf-8")
     if len(encoded) > 65535 or "\x00" in value:
@@ -83,7 +104,7 @@ def _frame_diagnostic(data: bytes) -> str:
 
 
 def _log_mqtt_payload_diagnostics(header: int, received: bytes) -> None:
-    """Log bounded raw/text/Base64 views; never use decoded data for transport."""
+    """Log bounded transport bytes and their decoded view for troubleshooting."""
     preview = received[:DIAGNOSTIC_PREVIEW_BYTES]
     truncated = len(received) > len(preview)
     qos = (header >> 1) & 0x03
@@ -183,12 +204,13 @@ class _IdentifiedFramingDetected(Exception):
 class MqttSession:
     """A short-lived MQTT 3.1.1 session with confirmed subscription."""
 
-    def __init__(self, reader, writer, topic_in: str, topic_out: str, frame_format: str | None = None) -> None:
+    def __init__(self, reader, writer, topic_in: str, topic_out: str, frame_format: str | None = None, payload_encoding: str = "raw") -> None:
         self.reader = reader
         self.writer = writer
         self.topic_in = topic_in
         self.topic_out = topic_out
         self.frame_format = frame_format
+        self.payload_encoding = payload_encoding
         self.diagnostics = {}
         self._message_id = secrets.randbelow(64000)
 
@@ -255,13 +277,13 @@ class MqttSession:
 
     def _failure_detail(self) -> str:
         """Keep connection diagnostics useful without topics, credentials or data."""
-        fields = ("publishes", "retained", "invalid_frames", "unmatched_frames", "last_command", "last_payload_length")
+        fields = ("publishes", "retained", "invalid_frames", "invalid_encoding", "unmatched_frames", "last_command", "last_payload_length")
         attempts = "/".join(self.diagnostics.get("attempts", []))
-        return f"formats={attempts}, " + ", ".join(f"{key}={self.diagnostics.get(key, 0)}" for key in fields)
+        return f"encoding={self.payload_encoding}, formats={attempts}, " + ", ".join(f"{key}={self.diagnostics.get(key, 0)}" for key in fields)
 
     async def exchange(self, command: int, payload: bytes = b"") -> Frame:
         """Probe framing only with status reads; never repeat a control write."""
-        self.diagnostics = {"frame_format": self.frame_format or "auto", "attempts": []}
+        self.diagnostics = {"payload_encoding": self.payload_encoding, "frame_format": self.frame_format or "auto", "attempts": []}
         formats = [self.frame_format == "identified"]
         if command == READ_STATUS and not payload and self.frame_format != "identified":
             formats.append(True)
@@ -294,8 +316,8 @@ class MqttSession:
             self._message_id = (self._message_id + 1) % 64000
             message_id = self._message_id if identified else None
             request = encode_frame(command, payload, message_id=message_id)
-            _LOGGER.debug("PT32 MQTT request: command=0x%04X format=%s message_id=%s", command, "identified" if identified else "legacy", message_id)
-            await self.send(0x30, _mqtt_string(self.topic_in) + request)
+            _LOGGER.debug("PT32 MQTT request: command=0x%04X format=%s message_id=%s encoding=%s", command, "identified" if identified else "legacy", message_id, self.payload_encoding)
+            await self.send(0x30, _mqtt_string(self.topic_in) + encode_mqtt_payload(request, self.payload_encoding))
             while True:
                 header, data = await read_mqtt_packet(self.reader)
                 if header >> 4 != 3:
@@ -304,6 +326,13 @@ class MqttSession:
                     continue
                 received = await self._receive_publish(header, data)
                 if received is None:
+                    continue
+                self.diagnostics["last_wire_payload_length"] = len(received)
+                try:
+                    received = decode_mqtt_payload(received, self.payload_encoding)
+                except UnsupportedResponse:
+                    self.diagnostics["invalid_encoding"] = self.diagnostics.get("invalid_encoding", 0) + 1
+                    self.diagnostics["invalid_frames"] = self.diagnostics.get("invalid_frames", 0) + 1
                     continue
                 self.diagnostics["last_payload_length"] = len(received)
                 self.diagnostics["last_command"] = f"0x{int.from_bytes(received[:2], 'big'):04X}" if len(received) >= 2 else "short"
@@ -362,6 +391,7 @@ class CloudTransport:
                     f"PTWIFI/I/{self.serial:06d}",
                     f"PTWIFI/O/{self.serial:06d}",
                     self.frame_format,
+                    "base64",
                 )
                 await session.connect(f"PTWIFI_{self.serial:06d}", self.password)
             yield session
