@@ -63,6 +63,11 @@
       "temperature": {
         "name": "Teplota"
       }
+    },
+    "binary_sensor": {
+      "heating_demand": {
+        "name": "Požadavek na topení"
+      }
     }
   }
 }

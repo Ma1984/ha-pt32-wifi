@@ -15,7 +15,7 @@ from .coordinator import PT32Coordinator
 from .protocol import InvalidAuth, PT32Error
 from .transport import CloudTransport, LocalTransport
 
-PLATFORMS = [Platform.CLIMATE, Platform.SENSOR]
+PLATFORMS = [Platform.CLIMATE, Platform.SENSOR, Platform.BINARY_SENSOR]
 _LOGGER = logging.getLogger(__name__)
 
 

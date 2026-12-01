@@ -1,11 +1,11 @@
 # ELEKTROBOCK PT32 WiFi pro Home Assistant
 
-Experimentální HACS verze **0.3.5** vlastní integrace. [English documentation](README.md) · [Publikování na GitHubu](PUBLISHING_CZ.md).
+Experimentální HACS verze **0.3.6** vlastní integrace. [English documentation](README.md) · [Publikování na GitHubu](PUBLISHING_CZ.md).
 Podporuje dvě samostatné cesty připojení: přímo na IP adresu termostatu a přes účet ELEKTROBOCK.
 
 Pro aktualizaci existujícího repozitáře přes web použij [postup nahrání celého balíčku](UPDATE_GITHUB_CZ.md).
 
-Verze 0.3.5 opravuje nechtěnou aktivaci geolokačního útlumu při změně teploty. Obsahuje i opravu startu z 0.3.4 a předchozí opravy Base64 a stavové hlavičky.
+Verze 0.3.6 přidává binární senzor **Požadavek na topení**. Názvy Heat / Auto zůstávají podle požadavku zachované; balíček obsahuje i předchozí opravy geolokace, startu a komunikace.
 Po aktualizaci restartuj HA; uloženou integraci můžeš ponechat. Pokud je geolokační útlum stále aktivní, nejprve v EOB PT-WIFI zvol **Jsem doma**.
 
 Integrace vznikla rozborem dodané aplikace EOB PT-WIFI 1.1.165.0. Automatické testy ověřují implementaci proti simulovanému termostatu, MQTT brokeru a HTTP API.
@@ -16,7 +16,7 @@ Uživatel již potvrdil načítání entit a teplot přes cloud. Opravené ovlá
 - Číst aktuální teplotu, požadovanou teplotu a stav topení.
 - Měnit požadovanou teplotu od **10 do 30 °C po 0,5 °C**.
 - Samostatně přepínat AUTO/MANU bez požadavku na novou hodnotu teploty.
-- Poskytnout entitu `climate` a samostatný teplotní `sensor`.
+- Poskytnout entitu `climate`, samostatný teplotní `sensor` a `binary_sensor` požadavku na topení.
 - V nastavení zvolit lokální IP adresu a port nebo cloudové jméno/heslo a termostat.
 - Používat lokální a cloudovou cestu současně jako dvě samostatně pojmenovaná zařízení.
 - Měnit interval aktualizace a znovu nastavit adresu nebo účet přes uživatelské rozhraní.
@@ -29,6 +29,18 @@ Rozsah 10–30 °C je omezení zápisu z této integrace podle požadovaného po
 Platí pro ovládací kartu i automatizace a službu `climate.set_temperature`. Požadavky mimo rozsah se odmítnou před navázáním komunikace.
 Naměřená teplota nebo hodnota nastavená jiným klientem se neomezují na 10–30 °C. Pokud má PT32 například protizámrazové nastavení 3 °C, zobrazí se skutečné 3 °C.
 Hodnota 30 °C je horní mez, nikoli výchozí nebo automaticky nastavená teplota. Integrace při přidání sama požadovanou teplotu nemění.
+
+## Požadavek na topení
+
+Nový binární senzor ukazuje hlášený stav výstupu PT32 pro kotel:
+
+- **Zapnuto**: termostat hlásí sepnutý topný výstup.
+- **Vypnuto**: termostat hlásí vypnutý topný výstup.
+- **Nedostupné**: nepodařilo se načíst aktuální stav zařízení.
+
+Jde o požadavek termostatu, nikoli o potvrzení hoření plamene v kotli. Stav se neodhaduje z rozdílu naměřené a požadované teploty ani z režimu Heat / Auto.
+Senzor sdílí stejné čtení a interval jako ostatní entity: výchozí hodnota je 60 sekund přes cloud a 30 sekund lokálně. Další síťové dotazy nepřidává.
+Po aktualizaci a restartu HA přibude pod stejným zařízením. Stávající termostat i teplotní senzor si ponechají své identity.
 
 ## Nezávislé ovládání teploty a režimu
 

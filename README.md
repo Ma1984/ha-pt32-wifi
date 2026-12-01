@@ -6,10 +6,10 @@
 
 [Update this repository through GitHub's website](UPDATE_GITHUB_CZ.md)
 
-**Experimental custom integration, version 0.3.5.** Provides a thermostat entity for a PT32 WiFi through direct local TCP or the ELEKTROBOCK cloud.
+**Experimental custom integration, version 0.3.6.** Provides a thermostat entity for a PT32 WiFi through direct local TCP or the ELEKTROBOCK cloud.
 This is an independent community project, not an official ELEKTROBOCK integration.
 
-Version 0.3.5 fixes ordinary temperature writes inadvertently activating geolocation setback. It also retains the 0.3.4 cloud startup fix and earlier Base64/header fixes.
+Version 0.3.6 adds a heating-demand binary sensor and keeps the existing Heat/Auto controls. It includes the geofencing, cloud startup and earlier Base64/header fixes.
 Upgrade and restart Home Assistant; an already saved entry can be retained. If geolocation setback is still active, select Home in EOB PT-WIFI before using the HA controls.
 
 The user has confirmed cloud entity loading and temperature readings; the corrected 0.3.5 control behavior and local operation still require hardware verification.
@@ -19,6 +19,7 @@ Development tests use simulated devices, HTTP services, MQTT brokers and small H
 
 - Current room temperature, target temperature and heating activity through a `climate` entity.
 - A separate room-temperature sensor for history and automations.
+- A heating-demand binary sensor showing the thermostat's reported boiler-relay output.
 - Target-temperature writes from **10 to 30 °C in 0.5 °C steps**, including service calls and automations.
 - Independent AUTO/MANU selection: HA `auto` runs the device schedule, while HA `heat` represents the device's MANU mode.
 - Local IP/port configuration, or cloud account credentials followed by device selection.
@@ -31,6 +32,14 @@ It can switch AUTO/MANU separately. It does not switch OFF/summer, edit weekly s
 In AUTO, the device's schedule may later overwrite a temporary setpoint. Heating must already be enabled before writing a target or changing AUTO/MANU.
 The 10–30 °C restriction applies to integration-originated writes; reported measurements and valid device targets are not clipped.
 Adding or reloading the integration does not change the target temperature.
+
+## Heating demand
+
+Each connection now creates three entities: the existing thermostat and temperature sensor, plus a `binary_sensor` named Heating demand.
+On means the PT32 reports its heating output as energized; off means it reports the output off. This is not a flame sensor and does not verify that the boiler is burning.
+The value comes directly from the same status as the thermostat, rather than a comparison between current and target temperatures.
+It shares the polling interval: by default 60 seconds through the cloud and 30 seconds locally. It becomes unavailable if the coordinator cannot refresh the device.
+The new entity is added on upgrade/restart; the existing thermostat and temperature sensor keep their identities. The Heat/Auto labels remain unchanged.
 
 ## Independent temperature and mode controls
 

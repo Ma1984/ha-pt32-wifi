@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.6 — 2026-12-01
+
+- Add a heating-demand binary sensor, named "Požadavek na topení" in Czech and "Heating demand" in English.
+- Report the existing PT32 heating-output bit, independently of target temperature or AUTO/MANU mode. It is a relay demand, not proof of actual boiler combustion.
+- Share the existing coordinator and polling interval; no additional connection, poll or control command is introduced.
+- Inherit coordinator availability so a communication failure becomes unavailable instead of being shown as output off.
+- Keep Heat/Auto names, climate behavior and existing entity identities unchanged, as requested.
+- Extend cloud/local setup tests to all three entities and add relay-bit, shared-update and communication-failure sensor checks.
+
 ## 0.3.5 — 2026-12-01
 
 - Fix unintended geolocation setback activation during ordinary temperature writes. Earlier versions incorrectly treated payload flag `0x10` as a temperature-change flag.

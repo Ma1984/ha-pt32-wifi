@@ -13,6 +13,7 @@ import test_mqtt_framing as framing_tests
 integration = sys.modules[adapters.climate.__package__]
 transport = integration.transport
 sensor = integration.sensor
+binary_sensor = integration.binary_sensor
 protocol = adapters.protocol
 CAPTURED_PAYLOAD = bytes.fromhex("1300000300260020")
 
@@ -26,8 +27,9 @@ class EntrySetupTests(unittest.IsolatedAsyncioTestCase):
         self.entities = []
 
         async def forward(entry, platforms):
+            implementations = {"climate": adapters.climate, "sensor": sensor, "binary_sensor": binary_sensor}
             for name in platforms:
-                platform = adapters.climate if name == "climate" else sensor
+                platform = implementations[name]
                 await platform.async_setup_entry(self.hass, entry, self.entities.extend)
 
         self.hass = types.SimpleNamespace(async_add_executor_job=AsyncMock(return_value=object()),
@@ -38,7 +40,7 @@ class EntrySetupTests(unittest.IsolatedAsyncioTestCase):
         coordinator.data = await coordinator._async_update_data()
         coordinator.last_update_success = True
 
-    async def test_cloud_setup_uses_real_transport_then_reads_and_creates_both_entities(self):
+    async def test_cloud_setup_uses_real_transport_then_reads_and_creates_all_entities(self):
         entry = self.make_entry()
         reader = asyncio.StreamReader()
         reader.feed_data(bytes.fromhex("200200009003000100"))
@@ -67,10 +69,10 @@ class EntrySetupTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(coordinator.account.session, session)
         self.assertEqual(coordinator.data.raw_payload, CAPTURED_PAYLOAD)
         self.assertEqual(writer.requests, [b"gAIAAA=="])
-        self.hass.config_entries.async_forward_entry_setups.assert_awaited_once_with(entry, ["climate", "sensor"])
+        self.hass.config_entries.async_forward_entry_setups.assert_awaited_once_with(entry, ["climate", "sensor", "binary_sensor"])
         entry.add_update_listener.assert_called_once_with(integration._async_reload)
         entry.async_on_unload.assert_called_once_with(entry.add_update_listener.return_value)
-        climate_entity, temperature_entity = self.entities
+        climate_entity, temperature_entity, demand_entity = self.entities
         self.assertIsInstance(climate_entity, adapters.climate.PT32Climate)
         self.assertIsInstance(temperature_entity, sensor.PT32Temperature)
         self.assertIs(climate_entity.coordinator, temperature_entity.coordinator)
@@ -78,6 +80,11 @@ class EntrySetupTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(climate_entity.native_target_temperature, 19.0)
         self.assertEqual(climate_entity.hvac_mode, adapters.HVACMode.HEAT)
         self.assertEqual(temperature_entity.native_value, 19.0)
+        self.assertIsInstance(demand_entity, binary_sensor.PT32HeatingDemand)
+        self.assertIs(demand_entity.coordinator, coordinator)
+        self.assertFalse(demand_entity.is_on)
+        self.assertEqual(climate_entity._attr_unique_id, "synthetic-entry_thermostat")
+        self.assertEqual(temperature_entity._attr_unique_id, "synthetic-entry_temperature")
 
     async def test_local_setup_uses_real_local_transport_and_creates_entities(self):
         entry = self.make_entry(cloud=False)
@@ -95,7 +102,7 @@ class EntrySetupTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(entry.runtime_data.client.transport, transport.LocalTransport)
         self.assertIsNone(entry.runtime_data.account)
         self.assertEqual(writes, [bytes.fromhex("80020000")])
-        self.assertEqual(len(self.entities), 2)
+        self.assertEqual(len(self.entities), 3)
 
     async def test_account_authentication_failure_requests_reauth_without_forwarding_platforms(self):
         entry = self.make_entry()

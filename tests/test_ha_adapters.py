@@ -76,6 +76,10 @@ class CoordinatorEntity:
     def __init__(self, coordinator):
         self.coordinator = coordinator
 
+    @property
+    def available(self):
+        return self.coordinator.last_update_success
+
 
 class DataUpdateCoordinator:
     def __init__(self, hass, logger, **kwargs):
@@ -97,7 +101,7 @@ def load_adapters(name, modern=True):
     climate_base = type("ClimateEntity", (), {"native_temperature_unit": property(lambda self: None)} if modern else {})
     constants = {key: key.removeprefix("CONF_").lower() for key in ("CONF_HOST", "CONF_NAME", "CONF_PASSWORD", "CONF_PORT", "CONF_USERNAME")}
     constants.update(ATTR_TEMPERATURE="temperature", PRECISION_TENTHS=0.1, UnitOfTemperature=types.SimpleNamespace(CELSIUS="°C"),
-                     Platform=types.SimpleNamespace(CLIMATE="climate", SENSOR="sensor"))
+                     Platform=types.SimpleNamespace(CLIMATE="climate", SENSOR="sensor", BINARY_SENSOR="binary_sensor"))
     vol = module("voluptuous", Schema=lambda schema: schema, Required=lambda key, **kwargs: key, In=lambda values: values, All=lambda *args: args, Coerce=lambda x: x, Range=lambda **kwargs: kwargs)
     selector = types.SimpleNamespace(TextSelector=lambda config: str, TextSelectorConfig=lambda **kwargs: kwargs, TextSelectorType=types.SimpleNamespace(PASSWORD="password"))
     entries = module("homeassistant.config_entries", ConfigEntry=types.SimpleNamespace, ConfigFlow=FlowBase, OptionsFlow=FlowBase,
@@ -111,6 +115,7 @@ def load_adapters(name, modern=True):
                                                    HVACMode=HVACMode, HVACAction=HVACAction, ATTR_HVAC_MODE="hvac_mode"),
         "homeassistant.components.sensor": module("homeassistant.components.sensor", SensorEntity=type("SensorEntity", (), {}),
                                                   SensorDeviceClass=types.SimpleNamespace(TEMPERATURE="temperature"), SensorStateClass=types.SimpleNamespace(MEASUREMENT="measurement")),
+        "homeassistant.components.binary_sensor": module("homeassistant.components.binary_sensor", BinarySensorEntity=type("BinarySensorEntity", (), {})),
         "homeassistant.const": module("homeassistant.const", **constants),
         "homeassistant.core": module("homeassistant.core", HomeAssistant=object, callback=lambda fn: fn),
         "homeassistant.exceptions": module("homeassistant.exceptions", HomeAssistantError=HomeAssistantError,
@@ -126,6 +131,7 @@ def load_adapters(name, modern=True):
         coordinator = importlib.import_module(name + ".coordinator")
         protocol = importlib.import_module(name + ".protocol")
         importlib.import_module(name + ".sensor")
+        importlib.import_module(name + ".binary_sensor")
         spec.loader.exec_module(namespace)
     return climate, flow, coordinator, protocol
 

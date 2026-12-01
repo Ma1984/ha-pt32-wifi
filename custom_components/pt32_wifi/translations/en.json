@@ -63,6 +63,11 @@
       "temperature": {
         "name": "Temperature"
       }
+    },
+    "binary_sensor": {
+      "heating_demand": {
+        "name": "Heating demand"
+      }
     }
   }
 }

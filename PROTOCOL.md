@@ -190,6 +190,10 @@ HTTP responses are bounded to 2 MiB. Login starts without a previous Bearer toke
 
 ## Home Assistant validation
 
+Version 0.3.6 adds a heating-demand binary sensor that exposes the existing `ThermostatState.heating` flag, decoded from status payload byte 6, bit 6.
+The entity shares the existing coordinator, status polls and availability, and introduces no protocol messages. It reports relay demand, not a burner/flame measurement.
+The climate mode mapping remains Heat/MANU and Auto/AUTO, with the same stable climate and temperature-sensor identities.
+
 Version 0.3.4 fixes a separate integration-lifecycle bug: the setup flow constructed `CloudTransport` with three arguments, but entry startup passed a fourth, obsolete HTTP-session argument.
 The resulting `TypeError` occurred after the entry was saved and before the coordinator's first refresh or entity creation. Both paths now use the same three-argument constructor.
 The user's traceback confirms this failure; it is independent of MQTT decoding. Five new setup tests cover the actual constructor and entity platform setup with simulated I/O and HA interfaces.

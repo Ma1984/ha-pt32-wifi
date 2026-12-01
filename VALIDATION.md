@@ -1,10 +1,10 @@
-# Validation — HACS repository version 0.3.5
+# Validation — HACS repository version 0.3.6
 
 Date: 2026-12-01.
 Python: 3.12.14.
 Input AppxBundle SHA-256: `2cee8c18c193beef7cfd61c655217288b96f31738640ca4436634821b3632b70`.
 
-- 110 unique tests passed using Python unittest, including eight dedicated geofencing tests, five entry-setup tests, eight captured-status/boundary tests and two flagged Base64 MQTT control tests.
+- 113 unique tests passed using Python unittest, including three heating-demand tests, eight dedicated geofencing tests, five entry-setup tests and eight captured-status/boundary tests.
 - Local tests exchange real TCP bytes with a simulated thermostat, including fragmented responses, serialized reads, setpoint confirmation, and refused writes.
 - MQTT tests exchange real MQTT 3.1.1 packets with a simulated broker, including subscription confirmation, ignored retained data, and QoS 1 acknowledgement.
 - HTTP tests verify application request fields, Bearer authorization, device-secret retrieval, and authentication failures against a local simulated service.
@@ -28,15 +28,17 @@ Input AppxBundle SHA-256: `2cee8c18c193beef7cfd61c655217288b96f31738640ca4436634
 - Header tests separate the observed `0x4000` flag, retain length bounds and truncation checks, and reject unsupported high bits. A real loopback TCP stream delivers the capture in fragments.
 - The earlier short captures now parse as complete, unrelated flagged frames; they still cannot become a status or a successful write acknowledgement.
 - A simulated MQTT broker returns flagged Base64 replies throughout read/write/read controls, including refused writes and independent temperature/AUTO/MANU selection.
-- Entry-setup tests execute the integration's actual `__init__.py`, real cloud/local transport constructors, client and coordinator update, followed by both entity platform setup functions.
+- Entry-setup tests execute the integration's actual `__init__.py`, real cloud/local transport constructors, client and coordinator update, followed by all three entity platform setup functions.
   HTTP account discovery, socket I/O and HA interfaces are simulated; the real Home Assistant coordinator lifecycle is not booted.
-- The cloud setup regression feeds the captured flagged MQTT status, verifies both entities report 19 °C and confirms saved entry lifecycle registration.
+- The cloud setup regression feeds the captured flagged MQTT status, verifies the two temperature readings, relay-off state, unchanged prior identities and saved entry lifecycle registration.
   Additional cases cover local setup, rejected authentication, retryable account failure and missing-device handling before platform forwarding.
 - A separate sensitivity check temporarily restored the obsolete argument in an in-memory copy of the setup function; the new cloud setup test then reproduced the exact reported `TypeError`.
 - Geofencing tests cover the native status bit, exact normal control vectors for both operating modes and holiday flags, refusal during active setback,
   a complete flagged Base64 MQTT setpoint exchange, no control writes while setback is active, unexpected geofencing during readback, and the entity attribute.
 - Simulated devices no longer treat payload bit 4 as an explicit temperature-change request. They model it as geofencing activation and take the target from its own payload byte.
   Earlier test results did not establish the old flag interpretation and have been corrected accordingly.
+- Heating-demand checks vary relay state independently of AUTO/MANU and target temperature, update the existing coordinator data without additional communication,
+  and verify that a failed poll makes the sensor unavailable without inventing a relay-off state. Coordinator availability is tested with a small HA interface double.
 
 The update series starts from the uploaded public-repository snapshot labeled 0.3.0. That snapshot differs from the previously prepared package:
 it contains added HTTP/MQTT diagnostic logging and the climate/temperature platforms. This update preserves that scope and restores missing repository workflow files.
