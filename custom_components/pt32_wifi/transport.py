@@ -12,12 +12,13 @@ import struct
 from .protocol import (
     CannotConnect,
     Frame,
+    HEADER_FLAG_0X4000,
     InvalidAuth,
-    MAX_PAYLOAD,
     READ_STATUS,
     UnsupportedResponse,
     decode_status,
     decode_frames,
+    decode_payload_length,
     encode_frame,
 )
 
@@ -166,10 +167,9 @@ class LocalSession:
             await self.writer.drain()
             while True:
                 header = await self.reader.readexactly(4)
-                response_command, length = struct.unpack(">HH", header)
-                if length > MAX_PAYLOAD:
-                    raise UnsupportedResponse("Local PT32 payload is too large")
-                frame = Frame(response_command, await self.reader.readexactly(length))
+                response_command, length_field = struct.unpack(">HH", header)
+                length = decode_payload_length(length_field)
+                frame = Frame(response_command, await self.reader.readexactly(length), header_flags=length_field & HEADER_FLAG_0X4000)
                 if frame.command & 0x7FFF == command & 0x7FFF and (
                     command != READ_STATUS or len(frame.payload) == 8
                 ):
@@ -351,6 +351,7 @@ class MqttSession:
                                 raise _IdentifiedFramingDetected
                     continue
                 for frame in frames:
+                    self.diagnostics["last_header_flags"] = f"0x{frame.header_flags:04X}"
                     if (frame.command & 0x7FFF == command & 0x7FFF and frame.message_id == message_id
                             and (command != READ_STATUS or len(frame.payload) == 8)):
                         if command == READ_STATUS:

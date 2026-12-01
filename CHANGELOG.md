@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.3 — 2026-12-01
+
+- Fix rejection of the actual captured status `gAJACBMAAAMAJgAg`: header field `40 08` contains the observed `0x4000` flag and an eight-byte length, not 16,392 payload bytes.
+- Cross-check the short-response boundary in native routine `0x021DC050`, which sizes frames from byte 3 and does not add header byte 2 to the length.
+- Preserve the observed flag separately; reject oversized/truncated data and unsupported high bits. Use the same length handling for MQTT and local TCP replies.
+- Regress the exact captured status through the cloud read path without format fallback: measured 19 °C, target 19 °C, MANU, program 3, output off under the recovered status layout.
+- Correct the interpretation of the earlier short captures: complete flagged frames with unrelated types and two-byte payloads, not malformed temperature statuses.
+- Add captured-byte, fragmented local TCP and flagged Base64 MQTT control tests. Physical display agreement and live writes still require device verification.
+- Keep outgoing requests, independent temperature/AUTO/MANU commands, 10–30 °C write limits and the no-write-retry policy unchanged.
+
 ## 0.3.2 — 2026-12-01
 
 - Encode outgoing PT32 cloud frames as Base64 text and decode incoming cloud payloads before frame parsing. Version 0.3.1 only displayed Base64 diagnostically.

@@ -1,6 +1,6 @@
 # ELEKTROBOCK PT32 WiFi pro Home Assistant
 
-Experimentální HACS verze **0.3.2** vlastní integrace. [English documentation](README.md) · [Publikování na GitHubu](PUBLISHING_CZ.md).
+Experimentální HACS verze **0.3.3** vlastní integrace. [English documentation](README.md) · [Publikování na GitHubu](PUBLISHING_CZ.md).
 Podporuje dvě samostatné cesty připojení: přímo na IP adresu termostatu a přes účet ELEKTROBOCK.
 
 Pro aktualizaci existujícího repozitáře přes web použij [postup nahrání celého balíčku](UPDATE_GITHUB_CZ.md).
@@ -114,14 +114,17 @@ Pokud zápis skončí hláškou o nepotvrzené změně, termostat ji mohl přijm
 
 ## Diagnostika
 
-Ve verzi 0.3.2 se zprávy přes cloud odesílají i přijímají jako **Base64**. Dosavadní ladicí výpis Base64 pouze zobrazoval, ale čtení dál zpracovávalo původní text.
-To byla potvrzená chyba. Dotaz `80 02 00 00` se nově odešle jako `gAIAAA==`; lokální TCP zůstává binární.
+Od verze 0.3.2 se zprávy přes cloud odesílají i přijímají jako **Base64**. Dřívější ladicí výpis Base64 pouze zobrazoval, ale čtení dál zpracovávalo původní text.
+Dotaz `80 02 00 00` se odešle jako `gAIAAA==`; lokální TCP zůstává binární.
 Správnost této odchozí vrstvy byla ověřena i v rozebrané původní PT32 aplikaci.
-Dodané vzorky `N91AAgAg` a `N+lAAn//` se dekódují na šest bajtů a nejsou osmibajtovým stavem teploty.
-Jejich úplné rozložení zatím neznáme. Neodstraňujeme z nich odhadem první bajty a nevykládáme je jako teplotu.
-Samotná délka těchto vzorků nepotvrzuje šestibajtovou hlavičku převzatou z jiného projektu. Odpověď s platným stavem z termostatu je stále potřeba ověřit.
 
-Verze 0.3.2 opravuje okamžité ukončení čtení při chybě `Incomplete or oversized PT32 payload`.
+Verze 0.3.3 opravuje další doloženou chybu: pole hlavičky `40 08` se chybně považovalo za délku 16 392 bajtů, ačkoli následuje osm bajtů stavu.
+Příznak `0x4000` se nyní uchovává odděleně od délky. Původní aplikace při dělení těchto krátkých zpráv používá čtvrtý bajt hlavičky a předchozí bajt do délky nepřičítá.
+Zachycená zpráva `gAJACBMAAAMAJgAg` se podle rozebraného formátu dekóduje na naměřenou i požadovanou teplotu **19 °C**, režim **MANU**, program **3** a vypnutý výstup.
+Test ověřuje přesné bajty přijaté ze zařízení. Shodu s displejem termostatu a skutečné ovládací zápisy je ještě potřeba ověřit na zařízení.
+Starší vzorky `N91AAgAg` a `N+lAAn//` jsou celé zprávy s tímto příznakem, jiným typem a dvoubajtovými daty; nejsou stavem teploty.
+Význam příznaku ani význam těchto krátkých dat zatím doložený není. Samotná délka vzorků nepotvrzuje šestibajtovou hlavičku z jiného projektu.
+
 Neplatnou nebo nesouvisející zprávu přeskočí a dál čeká na platný stav. Při čtení přes cloud zkouší původní čtyřbajtovou hlavičku a podle potřeby i šestibajtovou s ID požadavku.
 Odpovědi s ID se musejí shodovat s právě odeslaným požadavkem. První hledání formátu může při nulové odezvě trvat přibližně 24 sekund plus navázání spojení.
 Formát se pak pamatuje po dobu běhu cloudového připojení. Příkazy ke změně teploty nebo režimu se kvůli hledání formátu neopakují.
@@ -131,6 +134,7 @@ Pokud se přidání nepodaří, otevři **Nastavení → Systém → Protokoly**
 Řádek obsahuje počet zpráv (`publishes`), zachovaných zpráv (`retained`), neplatných rámců (`invalid_frames`), nesouvisejících odpovědí (`unmatched_frames`),
 první dva dekódované bajty (`last_command`) a počet dekódovaných bajtů (`last_payload_length`). U neznámého formátu nemusí první dva bajty představovat skutečný typ zprávy.
 Diagnostika také uvádí `payload_encoding: base64` a původní délku textu `last_wire_payload_length`.
+Položka `last_header_flags` uvádí oddělený příznak hlavičky; u zachycené odpovědi je `0x4000`.
 Tento souhrn neobsahuje účet, heslo, sériové číslo ani samotný obsah zprávy. Rozšířené ladicí logování surových zpráv zůstává dostupné při zapnuté úrovni DEBUG.
 
 Při problému pošli verzi Home Assistantu, verzi firmwaru termostatu, zvolený způsob připojení a přesnou chybovou hlášku.

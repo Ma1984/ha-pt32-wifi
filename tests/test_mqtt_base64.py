@@ -19,8 +19,10 @@ class CloudCodecTests(unittest.TestCase):
                 self.assertEqual(len(decoded), 6)
                 with self.assertRaises(protocol.UnsupportedResponse):
                     protocol.decode_status(decoded)
-                with self.assertRaises(protocol.UnsupportedResponse):
-                    protocol.decode_frames(decoded)
+                frame, = protocol.decode_frames(decoded)
+                self.assertEqual(frame.command, int(expected_hex[:4], 16))
+                self.assertEqual(frame.header_flags, 0x4000)
+                self.assertEqual(frame.payload, decoded[4:])
 
     def test_base64_cloud_request_has_the_native_apps_legacy_frame(self):
         self.assertEqual(transport.encode_mqtt_payload(protocol.encode_frame(0x8002), "base64"), b"gAIAAA==")
@@ -57,7 +59,8 @@ class Base64ExchangeTests(unittest.IsolatedAsyncioTestCase):
         session.payload_encoding = "base64"
         result = await session.exchange(protocol.READ_STATUS)
         self.assertEqual(result.payload, STATUS)
-        self.assertEqual(session.diagnostics["invalid_frames"], 2)
+        self.assertEqual(session.diagnostics.get("invalid_frames", 0), 0)
+        self.assertEqual(session.diagnostics["unmatched_frames"], 2)
         self.assertEqual(session.diagnostics["last_wire_payload_length"], 16)
         self.assertEqual(session.diagnostics["last_payload_length"], 12)
         self.assertEqual(session.diagnostics["last_command"], "0x8002")

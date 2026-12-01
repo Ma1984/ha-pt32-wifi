@@ -1,10 +1,10 @@
-# Validation — HACS repository version 0.3.2
+# Validation — HACS repository version 0.3.3
 
 Date: 2026-12-01.
 Python: 3.12.14.
 Input AppxBundle SHA-256: `2cee8c18c193beef7cfd61c655217288b96f31738640ca4436634821b3632b70`.
 
-- 87 unique tests passed using Python unittest: 48 protocol/client/MQTT-control tests, 13 framing/negotiation tests, 7 Base64 tests and 19 HA adapter unit tests.
+- 97 unique tests passed using Python unittest, including eight new captured-status/boundary tests and two flagged Base64 MQTT control tests.
 - Local tests exchange real TCP bytes with a simulated thermostat, including fragmented responses, serialized reads, setpoint confirmation, and refused writes.
 - MQTT tests exchange real MQTT 3.1.1 packets with a simulated broker, including subscription confirmation, ignored retained data, and QoS 1 acknowledgement.
 - HTTP tests verify application request fields, Bearer authorization, device-secret retrieval, and authentication failures against a local simulated service.
@@ -24,14 +24,20 @@ Input AppxBundle SHA-256: `2cee8c18c193beef7cfd61c655217288b96f31738640ca4436634
 - A local HTTP regression test verifies that a 500-response body containing fake credentials is not written to warning logs.
 - Base64 tests include the exact two supplied incoming payloads, the outgoing native-app status-query bytes, strict single-layer decoding, invalid text, wire/decoded lengths,
   and the rejection of short captured messages as temperature status. A simulated TCP MQTT broker also exercises full temperature/AUTO/MANU operations using Base64 wire data.
+- The exact received status `gAJACBMAAAMAJgAg` is tested at the Base64, header, status and MQTT exchange levels. The first legacy read succeeds without a format fallback.
+- Header tests separate the observed `0x4000` flag, retain length bounds and truncation checks, and reject unsupported high bits. A real loopback TCP stream delivers the capture in fragments.
+- The earlier short captures now parse as complete, unrelated flagged frames; they still cannot become a status or a successful write acknowledgement.
+- A simulated MQTT broker returns flagged Base64 replies throughout read/write/read controls, including refused writes and independent temperature/AUTO/MANU selection.
 
-Version 0.3.2 starts from the uploaded public-repository snapshot labeled 0.3.0. That snapshot differs from the previously prepared package:
+The update series starts from the uploaded public-repository snapshot labeled 0.3.0. That snapshot differs from the previously prepared package:
 it contains added HTTP/MQTT diagnostic logging and the climate/temperature platforms. This update preserves that scope and restores missing repository workflow files.
-The experimental six-byte framing layout was checked against the supplied EOB WiFi source archive. That project filters other device types; no successful PT32 status capture was available.
-The user reported a live `Incomplete or oversized PT32 payload` failure; two short Base64 MQTT payloads were subsequently supplied, but no successful temperature response was available.
+The experimental six-byte framing layout was checked against the supplied EOB WiFi source archive. That project filters other device types; this layout is not proven for PT32.
+The user supplied a complete flagged eight-byte status in the new log. Before 0.3.3, the integration rejected it by interpreting `0x4008` as an oversized length.
+The native short-frame splitter at `0x021DC050` independently establishes the four-byte header and the length byte for these replies; full flag semantics remain unknown.
 
 No physical thermostat, live manufacturer account, live manufacturer MQTT broker, or running Home Assistant installation was available in the development environment.
-No live credentials were supplied or used. Two received Base64 messages were supplied in the user's log; successful temperature-status fixtures remain reconstructed examples.
+No live credentials were supplied or used. Three exact received Base64 messages are fixtures, including one complete status. Other statuses and control outcomes are reconstructed examples.
+Decoding that status yields 19 °C measured and target, MANU, program 3 and output off. Agreement with the physical display and actual control acceptance remain unverified.
 This release must be tested on the user's firmware and Home Assistant version before compatibility can be established.
 
 ## HACS packaging

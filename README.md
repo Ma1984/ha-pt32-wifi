@@ -6,7 +6,7 @@
 
 [Update this repository through GitHub's website](UPDATE_GITHUB_CZ.md)
 
-**Experimental custom integration, version 0.3.2.** Provides a thermostat entity for a PT32 WiFi through direct local TCP or the ELEKTROBOCK cloud.
+**Experimental custom integration, version 0.3.3.** Provides a thermostat entity for a PT32 WiFi through direct local TCP or the ELEKTROBOCK cloud.
 This is an independent community project, not an official ELEKTROBOCK integration.
 
 **Hardware and live cloud compatibility are not yet verified.** Tests use simulated devices, HTTP services, MQTT brokers and small Home Assistant API doubles.
@@ -97,12 +97,16 @@ Upgrading from 0.1.x, 0.2.0 or the uploaded 0.3.0 snapshot does not require dele
 
 ## Cloud behavior and limitations
 
-Version 0.3.2 fixes the confirmed missing transport layer: outgoing cloud frames are Base64-encoded and incoming payloads are Base64-decoded before parsing.
+Since 0.3.2, outgoing cloud frames are Base64-encoded and incoming payloads are Base64-decoded before parsing.
 The legacy status query is sent as `gAIAAA==`, representing `80 02 00 00`. Base64 is an encoding, not an additional encryption algorithm; TLS protects the connection.
-The native PT32 app's message getter confirms this outgoing encoding for PT32 cloud communication. The supplied short replies are not valid temperature status data.
-Their complete remaining layout is not established, so this release does not strip unknown prefixes or reinterpret them as temperatures.
+The native PT32 app's message getter confirms this outgoing encoding for PT32 cloud communication.
 
-Version 0.3.2 addresses the immediate `Incomplete or oversized PT32 payload` abort. It ignores unsupported payloads while waiting within a bounded timeout.
+Version 0.3.3 fixes the next confirmed bug: the received header field `40 08` was treated as a length of 16,392, rejecting an eight-byte status.
+The observed `0x4000` flag is now preserved separately from the length. The native app sizes these short replies from byte 3, ignoring byte 2.
+The exact captured message `gAJACBMAAAMAJgAg` decodes to 19 °C measured, 19 °C target, MANU, program 3 and output off under the recovered layout.
+This verifies the decoder against a received device message; agreement with the physical display and live control writes remain unverified.
+The earlier short captures are complete flagged frames of unrelated types, with two-byte payloads. They cannot satisfy a status read.
+Unsupported or malformed messages are ignored while waiting within a bounded timeout; truncation and payload limits remain enforced.
 Cloud reads try legacy framing first and then identified framing if necessary; a complete identified message can trigger the second read sooner.
 The identified format is `[type:2, request_id:2, payload_length:2, payload]`; replies must echo the request ID. The current PT32 command types remain unchanged.
 The successful format is cached for the lifetime of the cloud transport. With no response, initial negotiation can take up to about 24 seconds plus connection setup.
@@ -128,6 +132,7 @@ For initial validation, use one control path at a time and compare readings and 
 - If a write is unconfirmed, it may have been applied. Refresh and check the display before retrying.
 - On setup failure, the HA log includes `PT32 cloud status validation failed` with MQTT message counts, the last command type and its byte length.
 - `invalid_frames` counts rejected framing or status data; `unmatched_frames` includes wrong request IDs and unrelated response types. Retained replies remain excluded.
+- `last_header_flags` records the separately parsed header flag; the captured reply has `0x4000`. Its device-side meaning is not established.
 - If supported by the firmware, a configured local service/access password may require an additional protocol step that is not implemented.
 
 Download diagnostics from the integration entry menu and open an [issue](https://github.com/Ma1984/ha-pt32-wifi/issues) with the model,

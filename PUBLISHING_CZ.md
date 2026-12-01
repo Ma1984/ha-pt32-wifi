@@ -1,6 +1,6 @@
 # Publikování Ma1984/ha-pt32-wifi
 
-Tento balíček obsahuje celý zdrojový repozitář verze **0.3.2**. Je připravený pro zveřejnění na GitHubu a přidání do HACS jako vlastní repozitář typu **Integration**.
+Tento balíček obsahuje celý zdrojový repozitář verze **0.3.3**. Je připravený pro zveřejnění na GitHubu a přidání do HACS jako vlastní repozitář typu **Integration**.
 Pro existující repozitář `Ma1984/ha-pt32-wifi` je určen [postup aktualizace přes web](UPDATE_GITHUB_CZ.md).
 Neobsahuje původní aplikaci ELEKTROBOCK, firmware, přihlašovací údaje ani soukromé odkazy na soubory z konverzace.
 
@@ -29,7 +29,7 @@ Pokud používáš Git, spusť z rozbalené projektové složky:
 ```shell
 git init -b main
 git add .
-git commit -m "Prepare PT32 WiFi HACS integration 0.3.2"
+git commit -m "Prepare PT32 WiFi HACS integration 0.3.3"
 git remote add origin https://github.com/Ma1984/ha-pt32-wifi.git
 git push -u origin main
 ```
@@ -52,9 +52,9 @@ Při chybě otevři konkrétní běh a oprav uvedený problém. Kontroly veřejn
 
 Po úspěšných kontrolách otevři **Releases → Draft a new release**:
 
-- Tag: `v0.3.2`.
+- Tag: `v0.3.3`.
 - Target: větev se zkontrolovaným obsahem, obvykle `main`.
-- Název: `0.3.2 — experimental`.
+- Název: `0.3.3 — experimental`.
 - Popis: změny z `CHANGELOG.md` a viditelná informace, že fyzický PT32 i živý cloud dosud čekají na ověření.
 
 Zveřejni Release. HACS čte adresář integrace ze zdrojového kódu daného vydání, takže samostatná příloha není potřebná.
@@ -78,7 +78,7 @@ Není to archiv celého GitHub repozitáře a HACS na něj při tomto nastavení
 5. V **Nastavení → Zařízení a služby → Přidat integraci** vyhledej **ELEKTROBOCK PT32 WiFi**.
 
 Tato HACS verze vyžaduje Home Assistant **2026.3.0 nebo novější** kvůli přibaleným obrázkům integrace.
-Verze 0.3.2 opravuje zpracování MQTT zpráv, přidává hledání formátu při čtení a zachovává samostatné AUTO/MANU i rozsah zápisu teploty 10–30 °C.
+Verze 0.3.3 opravuje zpracování MQTT zpráv, přidává hledání formátu při čtení a zachovává samostatné AUTO/MANU i rozsah zápisu teploty 10–30 °C.
 
 ## Výchozí katalog HACS
 

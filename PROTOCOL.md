@@ -6,7 +6,8 @@ Input: the user-supplied EOB PT-WIFI AppxBundle, identity version 1.1.165.0, app
 The executable DLL uses .NET Native and has no CLR IL metadata. Native reflection metadata and selected x86 routines were inspected without executing the application.
 
 The protocol below is reconstructed from those routines. Complete operation has **not** been verified against a physical thermostat, the live manufacturer account API, or a running Home Assistant instance.
-Two short received MQTT payloads were supplied in the user's log for 0.3.2. Test devices, HTTP responses and successful temperature-status responses remain synthetic.
+Two short received MQTT payloads were supplied for 0.3.2; the 0.3.3 log also contains a complete eight-byte status in a flagged frame.
+The exact three received messages are regression fixtures. Test devices, HTTP responses and simulated control outcomes remain synthetic.
 Passing tests establishes consistency of this implementation, not compatibility with every device or current server deployment.
 
 The original app, its executable code, unrelated embedded credentials, and extracted resources are not redistributed in this package.
@@ -15,7 +16,7 @@ The original app, its executable code, unrelated embedded credentials, and extra
 
 - TCP address comes from the integration's configuration.
 - Default port: **4000** (`0xFA0` in native routines `0x029F2480` and `0x02AE6060`).
-- Frame: two command bytes, two big-endian payload-length bytes, then payload.
+- Frame: two command bytes, a two-byte length/header field, then payload. The received `0x4000` flag is separate from the payload length; see below.
 - Native frame composition: `0x028128E0`, `0x028129F0`, `0x02812A60`.
 - Read status: `80 02 00 00`.
 - Status response type has an eight-byte payload, represented by native type `0x00448D7C` and saver `0x02964C80`.
@@ -23,6 +24,30 @@ The original app, its executable code, unrelated embedded credentials, and extra
 
 Local messages with optional identification, chained messages, service authentication, and firmware maintenance remain outside this implementation.
 The integration uses the unchained message format present in the app. A firmware that requires another format will need an adjustment after obtaining its response.
+
+## Captured header flag and status in 0.3.3
+
+The new device log supplies the exact Base64 message `gAJACBMAAAMAJgAg`:
+
+```
+80 02 40 08 13 00 00 03 00 26 00 20
+```
+
+The first two bytes are the expected `0x8002` response type. `40 08` is not a request ID or a 16,392-byte payload length.
+The eight following bytes fit the PT32 status layout. Native routine `0x021DC050` reads `data[offset + 3]` at `0x021DC0B4–0x021DC0C6`,
+adds four for the frame size, and advances to the next frame using that length at `0x021DC120–0x021DC126`. It does not add header byte 2 to this short-frame length.
+Native routine `0x021DBEB0` removes the four-byte header before status dispatch. This independently supports the observed boundary without guessing an offset.
+
+The implementation separates the observed `0x4000` bit from the length and stores it in `Frame.header_flags`.
+Its device-side meaning is **not established**; the flag does not change the decoded operating mode and is not copied into outgoing controls.
+Only this observed bit is removed. Remaining length bits, the 4096-byte bound, complete payload consumption and truncated-header checks remain enforced.
+The implementation does not silently ignore all high bits just because the native short-frame routine ignores header byte 2.
+Local TCP and MQTT use the same helper so a flagged TCP reply cannot trigger an oversized allocation or wait for 16,392 bytes.
+
+Under the recovered status layout, payload `13 00 00 03 00 26 00 20` means 19 °C measured, 19 °C target, MANU, program 3, output off, OFF mode false and summer false.
+Payload byte 7 also has bit 5 set; this bit is preserved in the raw payload and is not assigned an undocumented meaning.
+The exact MQTT response now completes the first legacy-format read in regression tests, without a format probe. The user must still compare these values with the physical display.
+Live temperature/mode writes have not been verified by this capture, which is a read response only.
 
 ## Status payload
 
@@ -72,6 +97,7 @@ Unknown, empty, mismatched and malformed messages cannot confirm a write. No tem
 Incoming malformed payloads no longer immediately abort an operation; unsupported responses still fail at the bounded deadline with diagnostic counts and last observed type/length.
 Legacy mode still has no request correlation. Other command families and chained/multi-read replies are not inferred from arbitrary incoming data.
 Version 0.3.2 establishes the Base64 transport separately from this experimental framing variant, using received samples and the native PT32 app.
+The 0.3.3 captured status proves that the four-byte header is sufficient for that received PT32 reply; it does not support switching this device to the TS11 format.
 The MQTT TLS endpoint remains port 8883, since the user's report establishes that their broker connection reaches the payload-processing stage.
 
 At the time of 0.3.1, the reported decoder error was the only live-failure evidence; its framing fixtures were synthetic. The later samples are documented below for 0.3.2.
@@ -116,7 +142,8 @@ No credentials were supplied and no live account login was attempted during deve
 - Since 0.3.2, encode outgoing frames as standard Base64 ASCII and strictly decode incoming Base64 before parsing. The raw local TCP path is separate.
 - Native type `0x004E971C` is the reflected `PhPtProtocolMessageDataGetterService`; its sealed relative slots resolve to `0x02AE2DF0` and `0x02AE2EA0`.
   The former calls the raw frame serializer, then the Base64/string-to-bytes path for cloud connection type 2 and PT32 device type 0 (among other listed types).
-  The raw serializer writes two type bytes, two big-endian length bytes and the payload. Status read therefore becomes the ASCII bytes `gAIAAA==`.
+  The raw request serializer writes two type bytes, two big-endian length bytes and the payload. Status read therefore becomes the ASCII bytes `gAIAAA==`.
+  Received flagged replies require the separate header handling documented above.
 - This establishes the outgoing Base64 layer in the supplied PT32 app, independently of the related TS11 project's raw MQTT implementation.
 - Manufacturer broker: `mqtt.elbock.cz`, TLS port **8883**, found in `0x029A8060`.
 - Device username: `PTWIFI_<serial padded to at least six decimal digits>`; formatter `0x029A9130`.
@@ -159,8 +186,9 @@ The user supplied these two MQTT PUBLISH payloads, both QoS 0 and not retained:
 | `N91AAgAg` | `37 dd 40 02 00 20` |
 | `N+lAAn//` | `37 e9 40 02 7f ff` |
 
-These are actual received transport samples, not synthetic status fixtures. Neither is an eight-byte thermostat status payload or a complete frame under the existing strict parsers.
-The embedded `40 02` resembles an error type in the related device family, but its offset, prefix and remaining fields have not been established for this PT32.
-The implementation does not invent a temperature, strip two bytes or label these as successful read/write acknowledgements.
-Regression tests preserve both exact samples, verify strict single-layer decoding, and ensure the short samples cannot satisfy a status read.
-Successful status examples and simulated broker responses remain synthetic; device-side acceptance of the corrected outgoing request still needs confirmation.
+These are actual received transport samples, not synthetic status fixtures. The 0.3.3 flag correction makes each a complete four-byte-header frame:
+types `0x37DD` and `0x37E9`, header flag `0x4000`, length 2, payloads `00 20` and `7F FF`.
+Their command/data semantics are unknown. The earlier suggestion that `40 02` could be an embedded error type was unproven and does not fit the newly established boundary.
+Neither has the expected status type or eight data bytes, so neither can satisfy a temperature read or confirm a control write.
+Regression tests retain strict single-layer decoding and count these as unrelated messages rather than invalid framing.
+The subsequent complete captured status is documented in the 0.3.3 section above; simulated control outcomes are still synthetic.

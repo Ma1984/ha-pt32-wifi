@@ -21,6 +21,7 @@ STATUS = bytes((21, 18, 0x37, 2, 1, 44, 0x40, 0))
 
 class MqttControlTests(unittest.IsolatedAsyncioTestCase):
     PAYLOAD_ENCODING = "raw"
+    FLAGGED_REPLIES = False
 
     async def asyncSetUp(self):
         self.state = bytearray(STATUS)
@@ -84,6 +85,8 @@ class MqttControlTests(unittest.IsolatedAsyncioTestCase):
                     if frame.payload[1] & 0x10:
                         self.state[5] = frame.payload[2]
                 wire = protocol.encode_frame(frame.command, bytes(self.state))
+                if self.FLAGGED_REPLIES:
+                    wire = wire[:2] + bytes((wire[2] | 0x40, wire[3])) + wire[4:]
                 if self.PAYLOAD_ENCODING == "base64":
                     wire = base64.b64encode(wire)
                 response = transport._mqtt_string("PTWIFI/O/123456") + wire
@@ -119,3 +122,9 @@ class Base64MqttControlTests(MqttControlTests):
     """Use actual MQTT packets with the PT32 cloud's Base64 transport layer."""
 
     PAYLOAD_ENCODING = "base64"
+
+
+class FlaggedBase64MqttControlTests(Base64MqttControlTests):
+    """Exercise read/write/read with the header flag seen in the captured status."""
+
+    FLAGGED_REPLIES = True

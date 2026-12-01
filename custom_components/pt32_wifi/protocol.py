@@ -7,6 +7,7 @@ import struct
 READ_STATUS = 0x8002
 WRITE_STATUS = 0x0002
 MAX_PAYLOAD = 4096
+HEADER_FLAG_0X4000 = 0x4000
 MIN_TEMPERATURE = 10.0
 MAX_TEMPERATURE = 30.0
 
@@ -36,6 +37,20 @@ class Frame:
     command: int
     payload: bytes
     message_id: int | None = None
+    header_flags: int = 0
+
+
+def decode_payload_length(value: int) -> int:
+    """Separate the observed header flag without accepting unknown high bits.
+
+    Native routine 0x021DC050 uses byte 3 to size short replies, ignoring byte 2.
+    The captured status has 0x4008 here, followed by exactly eight status bytes.
+    The meaning of 0x4000 is unknown; it is not a payload length or mode bit.
+    """
+    length = value & ~HEADER_FLAG_0X4000
+    if length > MAX_PAYLOAD:
+        raise UnsupportedResponse("Oversized PT32 payload or unsupported header flags")
+    return length
 
 
 def encode_frame(command: int, payload: bytes = b"", *, message_id: int | None = None) -> bytes:
@@ -58,13 +73,14 @@ def decode_frames(data: bytes, *, identified: bool = False) -> list[Frame]:
         if len(data) - position < header_size:
             raise UnsupportedResponse("Incomplete PT32 header")
         if identified:
-            command, message_id, length = struct.unpack_from(">HHH", data, position)
+            command, message_id, length_field = struct.unpack_from(">HHH", data, position)
         else:
-            command, length = struct.unpack_from(">HH", data, position)
+            command, length_field = struct.unpack_from(">HH", data, position)
             message_id = None
-        if length > MAX_PAYLOAD or position + header_size + length > len(data):
+        length = decode_payload_length(length_field)
+        if position + header_size + length > len(data):
             raise UnsupportedResponse("Incomplete or oversized PT32 payload")
-        frames.append(Frame(command, data[position + header_size:position + header_size + length], message_id))
+        frames.append(Frame(command, data[position + header_size:position + header_size + length], message_id, length_field & HEADER_FLAG_0X4000))
         position += header_size + length
     return frames
 
