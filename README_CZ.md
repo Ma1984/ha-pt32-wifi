@@ -1,6 +1,6 @@
 # ELEKTROBOCK PT32 WiFi pro Home Assistant
 
-Experimentální HACS verze **0.3.6** vlastní integrace. [English documentation](README.md) · [Publikování na GitHubu](PUBLISHING_CZ.md).
+Experimentální HACS verze **0.3.7** vlastní integrace. [English documentation](README.md) · [Publikování na GitHubu](PUBLISHING_CZ.md).
 Podporuje dvě samostatné cesty připojení: přímo na IP adresu termostatu a přes účet ELEKTROBOCK.
 
 Pro aktualizaci existujícího repozitáře přes web použij [postup nahrání celého balíčku](UPDATE_GITHUB_CZ.md).
@@ -43,6 +43,11 @@ Senzor sdílí stejné čtení a interval jako ostatní entity: výchozí hodnot
 Po aktualizaci a restartu HA přibude pod stejným zařízením. Stávající termostat i teplotní senzor si ponechají své identity.
 
 ## Nezávislé ovládání teploty a režimu
+
+Od 0.3.7 lze v **Nastavení → Zařízení a služby → ELEKTROBOCK PT32 WiFi → Konfigurovat** zapnout **Používat pouze režim Vytápění (MANU)**.
+Výchozí hodnota je vypnuto. Po zapnutí integrace při běžícím topení nabízí pouze Vytápění, doručené požadavky na AUTO převádí na MANU a před změnou teploty nejprve ověří MANU.
+Pokud při aktualizaci zjistí AUTO, přepne jej do MANU; platí to i pro první načtení po uložení volby. OFF, letní režim ani geolokační útlum automaticky nepřepisuje.
+Po zapnutí volby znovu načti i každý **HomeKit Bridge**, aby převzal nabídku režimů. Režim MANU neznamená trvale sepnutý kotel; výstup dál řídí termostat podle požadované teploty.
 
 | Volba v HA | Režim termostatu | Význam |
 | --- | --- | --- |

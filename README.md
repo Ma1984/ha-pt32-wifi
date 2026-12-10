@@ -6,7 +6,7 @@
 
 [Update this repository through GitHub's website](UPDATE_GITHUB_CZ.md)
 
-**Experimental custom integration, version 0.3.6.** Provides a thermostat entity for a PT32 WiFi through direct local TCP or the ELEKTROBOCK cloud.
+**Experimental custom integration, version 0.3.7.** Provides a thermostat entity for a PT32 WiFi through direct local TCP or the ELEKTROBOCK cloud.
 This is an independent community project, not an official ELEKTROBOCK integration.
 
 Version 0.3.6 adds a heating-demand binary sensor and keeps the existing Heat/Auto controls. It includes the geofencing, cloud startup and earlier Base64/header fixes.
@@ -42,6 +42,10 @@ It shares the polling interval: by default 60 seconds through the cloud and 30 s
 The new entity is added on upgrade/restart; the existing thermostat and temperature sensor keep their identities. The Heat/Auto labels remain unchanged.
 
 ## Independent temperature and mode controls
+
+Since 0.3.7, integration options include **Use heating (MANU) mode only**, disabled by default. When enabled, active heating advertises Heat only,
+delivered Auto requests select MANU, and temperature changes first select MANU. Polling also restores MANU if normal heating is found in AUTO.
+OFF, summer mode and geolocation setback are not overridden. Reload each HomeKit Bridge after changing the option to refresh its supported-mode list.
 
 | HA mode | PT32 mode | Behavior |
 | --- | --- | --- |

@@ -53,7 +53,11 @@
         "title": "Interval aktualizace",
         "description": "Minimum je 10 sekund lokálně a 30 sekund přes cloud.",
         "data": {
-          "poll_interval": "Interval aktualizace v sekundách"
+          "poll_interval": "Interval aktualizace v sekundách",
+          "heat_only": "Používat pouze režim Vytápění (MANU)"
+        },
+        "data_description": {
+          "heat_only": "Nabízí jen Vytápění a při aktualizaci vrací běžící topení do MANU. OFF, letní režim a geolokační útlum automaticky nepřepisuje."
         }
       }
     }

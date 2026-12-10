@@ -143,7 +143,7 @@ STATUS = bytes((21, 18, 0x37, 2, 1, 44, 0x40, 0))
 
 class ClimateAdapterTests(unittest.IsolatedAsyncioTestCase):
     def make_entity(self):
-        entry = types.SimpleNamespace(entry_id="entry", data={"connection": "cloud"}, title="PT32")
+        entry = types.SimpleNamespace(entry_id="entry", data={"connection": "cloud"}, options={}, title="PT32")
         client = types.SimpleNamespace(set_temperature=AsyncMock(), set_automatic=AsyncMock())
         coordinator = types.SimpleNamespace(entry=entry, data=protocol.decode_status(STATUS), client=client, async_request_refresh=AsyncMock(), async_set_updated_data=Mock())
         return climate.PT32Climate(coordinator), coordinator
@@ -346,6 +346,103 @@ class CoordinatorAdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(await coordinator._async_update_data(), state)
         self.assertEqual(client.transport.password, "new")
         self.assertEqual(client.read.await_count, 2)
+
+
+class HeatOnlyAdapterTests(unittest.IsolatedAsyncioTestCase):
+    make_entity = ClimateAdapterTests.make_entity
+
+    def make_manual_state(self):
+        raw = bytearray(STATUS)
+        raw[4] &= ~1
+        return protocol.decode_status(raw)
+
+    async def test_heat_only_exposes_heat_and_translates_a_cached_auto_request(self):
+        entity, coordinator = self.make_entity()
+        coordinator.entry.options["heat_only"] = True
+        # Report actual state until the device confirms the requested change.
+        self.assertEqual(entity.hvac_mode, HVACMode.AUTO)
+        self.assertEqual(entity.hvac_modes, [HVACMode.HEAT])
+        manual = self.make_manual_state()
+        coordinator.client.set_automatic.return_value = manual
+        await entity.async_set_hvac_mode(HVACMode.AUTO)
+        coordinator.client.set_automatic.assert_awaited_once_with(False)
+        coordinator.client.set_temperature.assert_not_awaited()
+        coordinator.async_set_updated_data.assert_called_once_with(manual)
+
+    async def test_heat_only_temperature_selects_manual_before_setting_target(self):
+        entity, coordinator = self.make_entity()
+        coordinator.entry.options["heat_only"] = True
+        calls = Mock()
+        calls.attach_mock(coordinator.client.set_automatic, "mode")
+        calls.attach_mock(coordinator.client.set_temperature, "temperature")
+        manual = self.make_manual_state()
+        coordinator.client.set_temperature.return_value = manual
+        await entity.async_set_temperature(temperature=22.5, hvac_mode=HVACMode.AUTO)
+        self.assertEqual([(call[0], call.args) for call in calls.mock_calls], [("mode", (False,)), ("temperature", (22.5,))])
+        coordinator.async_set_updated_data.assert_called_once_with(manual)
+
+    async def test_heat_only_invalid_target_never_changes_mode(self):
+        entity, coordinator = self.make_entity()
+        coordinator.entry.options["heat_only"] = True
+        with self.assertRaises(HomeAssistantError):
+            await entity.async_set_temperature(temperature=9)
+        coordinator.client.set_automatic.assert_not_awaited()
+        coordinator.client.set_temperature.assert_not_awaited()
+
+    async def test_heat_only_failed_mode_change_stops_temperature_write(self):
+        entity, coordinator = self.make_entity()
+        coordinator.entry.options["heat_only"] = True
+        coordinator.client.set_automatic.side_effect = protocol.WriteUnconfirmed("Mode not confirmed")
+        with self.assertRaises(HomeAssistantError):
+            await entity.async_set_temperature(temperature=22)
+        coordinator.client.set_temperature.assert_not_awaited()
+        coordinator.async_request_refresh.assert_awaited_once()
+        coordinator.async_set_updated_data.assert_not_called()
+
+    async def test_options_default_to_disabled_and_preserve_saved_choice(self):
+        for saved in ({}, {"heat_only": True, "poll_interval": 120}):
+            instance = flow.PT32OptionsFlow()
+            instance.config_entry = types.SimpleNamespace(data={"connection": "cloud"}, options=saved)
+            with patch.object(flow.vol, "Required", wraps=flow.vol.Required) as required:
+                result = await instance.async_step_init()
+            self.assertIs(result["data_schema"]["heat_only"], bool)
+            self.assertIn(unittest.mock.call("heat_only", default=saved.get("heat_only", False)), required.call_args_list)
+            instance.async_create_entry = Mock(return_value={"type": "create_entry"})
+            options = {"poll_interval": 120, "heat_only": True}
+            await instance.async_step_init(options)
+            instance.async_create_entry.assert_called_once_with(title="", data=options)
+
+    async def test_coordinator_enforces_manual_after_read_authentication_recovery(self):
+        entry = types.SimpleNamespace(data={"connection": "cloud", "serial": 123456}, options={"heat_only": True})
+        automatic = protocol.decode_status(STATUS)
+        manual = self.make_manual_state()
+        client = types.SimpleNamespace(transport=types.SimpleNamespace(password="old"),
+                                       read=AsyncMock(side_effect=[protocol.InvalidAuth("expired"), automatic]), set_automatic=AsyncMock(return_value=manual))
+        account = types.SimpleNamespace(devices=AsyncMock(return_value=[types.SimpleNamespace(serial=123456, mqtt_password="new")]))
+        coordinator = coordinator_module.PT32Coordinator(object(), entry, client, account)
+        self.assertIs(await coordinator._async_update_data(), manual)
+        client.set_automatic.assert_awaited_once_with(False)
+        self.assertEqual(client.read.await_count, 2)
+
+    async def test_coordinator_does_not_override_inactive_states_or_write_when_option_is_off(self):
+        for enabled, index, mask in [(True, 6, 4), (True, 7, 2), (True, 7, 0x40), (False, 7, 0)]:
+            raw = bytearray(STATUS)
+            raw[index] |= mask
+            state = protocol.decode_status(raw)
+            entry = types.SimpleNamespace(data={"connection": "cloud"}, options={"heat_only": enabled})
+            client = types.SimpleNamespace(read=AsyncMock(return_value=state), set_automatic=AsyncMock())
+            coordinator = coordinator_module.PT32Coordinator(object(), entry, client)
+            self.assertIs(await coordinator._async_update_data(), state)
+            client.set_automatic.assert_not_awaited()
+
+    async def test_coordinator_does_not_claim_manual_if_enforcement_fails(self):
+        entry = types.SimpleNamespace(data={"connection": "cloud"}, options={"heat_only": True})
+        client = types.SimpleNamespace(read=AsyncMock(return_value=protocol.decode_status(STATUS)),
+                                       set_automatic=AsyncMock(side_effect=protocol.WriteUnconfirmed("Unconfirmed")))
+        coordinator = coordinator_module.PT32Coordinator(object(), entry, client)
+        with self.assertRaises(UpdateFailed):
+            await coordinator._async_update_data()
+        client.set_automatic.assert_awaited_once_with(False)
 
 
 if __name__ == "__main__":

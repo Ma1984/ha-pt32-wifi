@@ -12,7 +12,7 @@ from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .client import CloudAccount, PT32Client
-from .const import CLOUD, CONF_CONNECTION, CONF_POLL_INTERVAL, CONF_SERIAL, DEFAULT_CLOUD_INTERVAL, DEFAULT_LOCAL_INTERVAL, DEFAULT_PORT, DOMAIN, LOCAL
+from .const import CLOUD, CONF_CONNECTION, CONF_HEAT_ONLY, CONF_POLL_INTERVAL, CONF_SERIAL, DEFAULT_CLOUD_INTERVAL, DEFAULT_LOCAL_INTERVAL, DEFAULT_PORT, DOMAIN, LOCAL
 from .protocol import CannotConnect, InvalidAuth, PT32Error, UnsupportedResponse
 from .transport import CloudTransport, LocalTransport
 
@@ -149,7 +149,7 @@ class PT32WifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class PT32OptionsFlow(config_entries.OptionsFlow):
-    """Adjust polling independently for local and cloud entries."""
+    """Adjust polling and optional MANU-only operation."""
 
     async def async_step_init(self, user_input=None):
         if user_input is not None:
@@ -157,5 +157,8 @@ class PT32OptionsFlow(config_entries.OptionsFlow):
         cloud = self.config_entry.data[CONF_CONNECTION] == CLOUD
         default = DEFAULT_CLOUD_INTERVAL if cloud else DEFAULT_LOCAL_INTERVAL
         current = self.config_entry.options.get(CONF_POLL_INTERVAL, default)
-        schema = vol.Schema({vol.Required(CONF_POLL_INTERVAL, default=current): vol.All(vol.Coerce(int), vol.Range(min=30 if cloud else 10, max=3600))})
+        schema = vol.Schema({
+            vol.Required(CONF_POLL_INTERVAL, default=current): vol.All(vol.Coerce(int), vol.Range(min=30 if cloud else 10, max=3600)),
+            vol.Required(CONF_HEAT_ONLY, default=self.config_entry.options.get(CONF_HEAT_ONLY, False)): bool,
+        })
         return self.async_show_form(step_id="init", data_schema=schema)
