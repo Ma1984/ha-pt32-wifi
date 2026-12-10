@@ -1,10 +1,11 @@
 """Integration constants."""
 
 DOMAIN = "pt32_wifi"
-VERSION = "0.3.6"
+VERSION = "0.3.7"
 CONF_CONNECTION = "connection"
 CONF_SERIAL = "serial"
 CONF_POLL_INTERVAL = "poll_interval"
+CONF_HEAT_ONLY = "heat_only"
 LOCAL = "local"
 CLOUD = "cloud"
 DEFAULT_PORT = 4000

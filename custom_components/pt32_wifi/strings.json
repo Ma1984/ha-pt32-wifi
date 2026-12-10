@@ -53,7 +53,11 @@
         "title": "Polling interval",
         "description": "Minimum: 10 seconds locally and 30 seconds through the cloud.",
         "data": {
-          "poll_interval": "Update interval in seconds"
+          "poll_interval": "Update interval in seconds",
+          "heat_only": "Use heating (MANU) mode only"
+        },
+        "data_description": {
+          "heat_only": "Offers only Heat and restores MANU on refresh when normal heating is active. OFF, summer mode and geolocation setback are not overridden."
         }
       }
     }

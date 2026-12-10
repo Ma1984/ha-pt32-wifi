@@ -6,7 +6,7 @@ import logging
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .const import CLOUD, CONF_CONNECTION, CONF_POLL_INTERVAL, CONF_SERIAL, DEFAULT_CLOUD_INTERVAL, DEFAULT_LOCAL_INTERVAL, DOMAIN
+from .const import CLOUD, CONF_CONNECTION, CONF_HEAT_ONLY, CONF_POLL_INTERVAL, CONF_SERIAL, DEFAULT_CLOUD_INTERVAL, DEFAULT_LOCAL_INTERVAL, DOMAIN
 from .protocol import InvalidAuth, PT32Error
 
 _LOGGER = logging.getLogger(__name__)
@@ -26,7 +26,7 @@ class PT32Coordinator(DataUpdateCoordinator):
     async def _async_update_data(self):
         try:
             try:
-                return await self.client.read()
+                state = await self.client.read()
             except InvalidAuth:
                 if self.account is None:
                     raise
@@ -35,7 +35,10 @@ class PT32Coordinator(DataUpdateCoordinator):
                 if device is None:
                     raise UpdateFailed("The thermostat is no longer available to this account")
                 self.client.transport.password = device.mqtt_password
-                return await self.client.read()
+                state = await self.client.read()
+            if self.entry.options.get(CONF_HEAT_ONLY, False) and state.automatic and not (state.off or state.summer or state.geofencing_active):
+                state = await self.client.set_automatic(False)
+            return state
         except InvalidAuth as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except PT32Error as err:

@@ -5,6 +5,7 @@ from homeassistant.const import ATTR_TEMPERATURE, PRECISION_TENTHS, UnitOfTemper
 from homeassistant.exceptions import HomeAssistantError
 
 from .entity import PT32Entity
+from .const import CONF_HEAT_ONLY
 from .protocol import MAX_TEMPERATURE, MIN_TEMPERATURE, PT32Error, validate_temperature
 
 
@@ -26,6 +27,10 @@ class PT32Climate(PT32Entity, ClimateEntity):
 
     def __init__(self, coordinator) -> None:
         super().__init__(coordinator, "thermostat")
+
+    @property
+    def heat_only(self):
+        return self.coordinator.entry.options.get(CONF_HEAT_ONLY, False)
 
     @property
     def native_current_temperature(self):
@@ -52,6 +57,8 @@ class PT32Climate(PT32Entity, ClimateEntity):
     def hvac_modes(self):
         if self.hvac_mode == HVACMode.OFF:
             return [HVACMode.OFF]
+        if self.heat_only:
+            return [HVACMode.HEAT]
         # HA uses HEAT for the device's fixed-setpoint MANU mode.
         return [HVACMode.AUTO, HVACMode.HEAT]
 
@@ -63,7 +70,8 @@ class PT32Climate(PT32Entity, ClimateEntity):
         return HVACAction.HEATING if state.heating else HVACAction.IDLE
 
     async def async_set_temperature(self, **kwargs) -> None:
-        if ATTR_HVAC_MODE in kwargs and kwargs[ATTR_HVAC_MODE] != self.hvac_mode:
+        if (ATTR_HVAC_MODE in kwargs and kwargs[ATTR_HVAC_MODE] != self.hvac_mode
+                and not (self.heat_only and kwargs[ATTR_HVAC_MODE] in (HVACMode.AUTO, HVACMode.HEAT))):
             raise HomeAssistantError("Change AUTO/MANU separately with climate.set_hvac_mode; setting a temperature preserves the current operating mode")
         if ATTR_TEMPERATURE not in kwargs:
             return
@@ -73,6 +81,8 @@ class PT32Climate(PT32Entity, ClimateEntity):
         except ValueError as err:
             raise HomeAssistantError(str(err)) from err
         try:
+            if self.heat_only:
+                await self.coordinator.client.set_automatic(False)
             state = await self.coordinator.client.set_temperature(temperature)
         except PT32Error as err:
             await self.coordinator.async_request_refresh()
@@ -84,6 +94,8 @@ class PT32Climate(PT32Entity, ClimateEntity):
             return
         if hvac_mode not in (HVACMode.AUTO, HVACMode.HEAT):
             raise HomeAssistantError("Only AUTO and MANU are supported; MANU is shown as Heat in Home Assistant")
+        if self.heat_only:
+            hvac_mode = HVACMode.HEAT
         try:
             state = await self.coordinator.client.set_automatic(hvac_mode == HVACMode.AUTO)
         except PT32Error as err:

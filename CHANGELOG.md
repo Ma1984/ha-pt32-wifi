@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.7 — 2026-12-10
+
+- Add an optional Heat-only setting, disabled by default, under integration options.
+- When enabled, advertise only Heat for active heating, normalize delivered Auto requests to MANU and select MANU before temperature changes.
+- Restore MANU on refresh if normal heating is found in AUTO; preserve reported OFF, summer and geolocation-setback states.
+- Keep the existing transport, binary protocol and entity identities. Reload HomeKit bridges after changing the option so they refresh the supported modes.
+- Add regression coverage for option persistence, control ordering, failed mode confirmation, authentication recovery and inactive-state guards.
+
 ## 0.3.6 — 2026-12-01
 
 - Add a heating-demand binary sensor, named "Požadavek na topení" in Czech and "Heating demand" in English.
