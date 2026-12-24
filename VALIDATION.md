@@ -1,5 +1,9 @@
 # Validation
 
+## Version 0.4.1
+
+Date: 2026-12-24. Only the version number, workflow and documentation changed; the 0.4.0 results below still apply.
+
 ## Version 0.4.0
 
 Date: 2026-12-24.

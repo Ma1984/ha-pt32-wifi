@@ -44,5 +44,3 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
-          # Distributed as a custom repository; these two are only needed for the default catalog.
-          ignore: description topics
