@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1 — 2026-12-24
+
+- Run the HACS check without ignored items, as the default HACS catalog requires. The integration's behavior is unchanged from 0.4.0.
+- Document how to submit the repository to the default HACS catalog.
+
 ## 0.4.0 — 2026-12-24
 
 - Add an optional on-demand mode, disabled by default, under integration options. Home Assistant then connects only at startup, for a temperature or mode change, or when `homeassistant.update_entity` is called, and disconnects afterwards.

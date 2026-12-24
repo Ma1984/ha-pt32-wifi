@@ -8,7 +8,7 @@
 
 ## Česky
 
-Experimentální vlastní integrace termostatu **ELEKTROBOCK PT32 WiFi**, verze **0.4.0**. Funguje přímo po lokální síti (TCP), nebo přes cloud ELEKTROBOCK.
+Experimentální vlastní integrace termostatu **ELEKTROBOCK PT32 WiFi**, verze **0.4.1**. Funguje přímo po lokální síti (TCP), nebo přes cloud ELEKTROBOCK.
 Jde o nezávislý komunitní projekt, nikoli o oficiální produkt firmy ELEKTROBOCK.
 
 Přes cloud uživatel potvrdil načítání entit a teplot. Lokální připojení a zápis nastavení ještě čekají na širší ověření na skutečných termostatech.
@@ -114,7 +114,7 @@ Diagnostika neobsahuje heslo, účet, IP adresu ani sériové číslo.
 
 ## English
 
-Experimental custom integration for the **ELEKTROBOCK PT32 WiFi** thermostat, version **0.4.0**. It works directly over the local network (TCP) or through the ELEKTROBOCK cloud.
+Experimental custom integration for the **ELEKTROBOCK PT32 WiFi** thermostat, version **0.4.1**. It works directly over the local network (TCP) or through the ELEKTROBOCK cloud.
 This is an independent community project, not an official ELEKTROBOCK product.
 
 A user has confirmed that entities and temperatures load through the cloud. The local connection and writing settings still need wider testing on real thermostats.
