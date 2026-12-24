@@ -6,7 +6,7 @@
 - Keep the last values read between on-demand connections; the polling interval is ignored while the option is enabled.
 - Document that the integration already closes local and cloud sessions after every operation, and that it cannot close the thermostat's own cloud connection.
 - Restore the missing GitHub Actions workflow (unit tests, Hassfest, HACS), `CODEOWNERS` and `.gitignore`.
-- Merge the Czech and English guides into one README and one publishing guide, including the steps for the default HACS catalog.
+- Merge the Czech and English guides into one README and one publishing guide. The integration is distributed as a HACS custom repository.
 
 ## 0.3.7 — 2026-12-10
 
