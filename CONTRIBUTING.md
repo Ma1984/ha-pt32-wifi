@@ -16,4 +16,4 @@ Keep [VALIDATION.md](VALIDATION.md) accurate about which checks and environments
 The icons are original project assets. To regenerate them, install Pillow in a development environment and run `python tools/create_brand_assets.py`.
 Pillow is not an integration or test dependency; users install the generated PNG files with the integration.
 
-For a release, update `manifest.json`, `const.py` and `CHANGELOG.md` consistently, and follow [PUBLISHING_CZ.md](PUBLISHING_CZ.md).
+For a release, update `manifest.json`, `const.py` and `CHANGELOG.md` consistently, and follow [PUBLISHING.md](PUBLISHING.md).

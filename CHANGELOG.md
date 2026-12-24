@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0 — 2026-12-24
+
+- Add an optional on-demand mode, disabled by default, under integration options. Home Assistant then connects only at startup, for a temperature or mode change, or when `homeassistant.update_entity` is called, and disconnects afterwards.
+- Keep the last values read between on-demand connections; the polling interval is ignored while the option is enabled.
+- Document that the integration already closes local and cloud sessions after every operation, and that it cannot close the thermostat's own cloud connection.
+- Restore the missing GitHub Actions workflow (unit tests, Hassfest, HACS), `CODEOWNERS` and `.gitignore`.
+- Merge the Czech and English guides into one README and one publishing guide, including the steps for the default HACS catalog.
+
 ## 0.3.7 — 2026-12-10
 
 - Add an optional Heat-only setting, disabled by default, under integration options.

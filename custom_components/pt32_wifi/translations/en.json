@@ -50,13 +50,15 @@
   "options": {
     "step": {
       "init": {
-        "title": "Polling interval",
+        "title": "Communication",
         "description": "Minimum: 10 seconds locally and 30 seconds through the cloud.",
         "data": {
           "poll_interval": "Update interval in seconds",
+          "on_demand": "Only on demand (no periodic updates)",
           "heat_only": "Use heating (MANU) mode only"
         },
         "data_description": {
+          "on_demand": "Home Assistant connects only at startup, when you change a setting, or when homeassistant.update_entity is called, and then disconnects. Between these moments the entities keep the last values read. The interval above is ignored.",
           "heat_only": "Offers only Heat and restores MANU on refresh when normal heating is active. OFF, summer mode and geolocation setback are not overridden."
         }
       }
