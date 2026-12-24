@@ -1,4 +1,15 @@
-# Validation — HACS repository version 0.3.6
+# Validation
+
+## Version 0.4.0
+
+Date: 2026-12-24.
+
+- 122 unit tests passed on Python 3.13.
+- The integration was loaded in the Home Assistant 2026.10.4 test harness with a simulated local thermostat. The options form, periodic polling, on-demand mode, a temperature write and `homeassistant.update_entity` were exercised.
+  In on-demand mode no connection was opened as time advanced, and every opened session was closed.
+- Not verified on a physical thermostat, including whether less frequent cloud communication makes the thermostat accept local control (issue 1).
+
+## Version 0.3.6
 
 Date: 2026-12-01.
 Python: 3.12.14.

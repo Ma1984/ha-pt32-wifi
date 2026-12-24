@@ -56,7 +56,7 @@ def validate():
     require(not hacs.get("content_in_root") and not hacs.get("zip_release"), "This repository installs from custom_components, without a release ZIP dependency")
     require(png_size(COMPONENT / "brand/icon.png") == (256, 256), "The standard icon must be 256x256")
     require(png_size(COMPONENT / "brand/icon@2x.png") == (512, 512), "The high-resolution icon must be 512x512")
-    for name in ("README.md", "README_CZ.md", "PUBLISHING_CZ.md", "CONTRIBUTING.md", "CHANGELOG.md", ".github/workflows/validate.yml", ".github/CODEOWNERS"):
+    for name in ("README.md", "README_CZ.md", "PUBLISHING.md", "CONTRIBUTING.md", "CHANGELOG.md", ".github/workflows/validate.yml", ".github/CODEOWNERS"):
         require((ROOT / name).is_file(), f"Missing publication file: {name}")
     require("MIT License" in (ROOT / "LICENSE").read_text(encoding="utf-8"), "An MIT license must be included")
     require((ROOT / ".github/CODEOWNERS").read_text(encoding="utf-8").strip() == "* @Ma1984", "CODEOWNERS and manifest disagree")

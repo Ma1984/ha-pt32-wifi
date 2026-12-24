@@ -6,7 +6,7 @@ import logging
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .const import CLOUD, CONF_CONNECTION, CONF_HEAT_ONLY, CONF_POLL_INTERVAL, CONF_SERIAL, DEFAULT_CLOUD_INTERVAL, DEFAULT_LOCAL_INTERVAL, DOMAIN
+from .const import CLOUD, CONF_CONNECTION, CONF_HEAT_ONLY, CONF_ON_DEMAND, CONF_POLL_INTERVAL, CONF_SERIAL, DEFAULT_CLOUD_INTERVAL, DEFAULT_LOCAL_INTERVAL, DOMAIN
 from .protocol import InvalidAuth, PT32Error
 
 _LOGGER = logging.getLogger(__name__)
@@ -21,7 +21,9 @@ class PT32Coordinator(DataUpdateCoordinator):
         self.account = account
         default_interval = DEFAULT_CLOUD_INTERVAL if entry.data[CONF_CONNECTION] == CLOUD else DEFAULT_LOCAL_INTERVAL
         interval = entry.options.get(CONF_POLL_INTERVAL, entry.data.get(CONF_POLL_INTERVAL, default_interval))
-        super().__init__(hass, _LOGGER, config_entry=entry, name=DOMAIN, update_interval=timedelta(seconds=interval))
+        # Without an interval HA connects only at startup, for a control or for homeassistant.update_entity.
+        update_interval = None if entry.options.get(CONF_ON_DEMAND, False) else timedelta(seconds=interval)
+        super().__init__(hass, _LOGGER, config_entry=entry, name=DOMAIN, update_interval=update_interval)
 
     async def _async_update_data(self):
         try:

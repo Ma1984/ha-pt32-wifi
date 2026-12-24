@@ -50,13 +50,15 @@
   "options": {
     "step": {
       "init": {
-        "title": "Interval aktualizace",
+        "title": "Komunikace",
         "description": "Minimum je 10 sekund lokálně a 30 sekund přes cloud.",
         "data": {
           "poll_interval": "Interval aktualizace v sekundách",
+          "on_demand": "Pouze na vyžádání (bez pravidelné aktualizace)",
           "heat_only": "Používat pouze režim Vytápění (MANU)"
         },
         "data_description": {
+          "on_demand": "Home Assistant se připojí jen při startu, při změně nastavení nebo při zavolání homeassistant.update_entity a pak se odpojí. Mezitím entity ukazují poslední načtené hodnoty. Interval výše se nepoužije.",
           "heat_only": "Nabízí jen Vytápění a při aktualizaci vrací běžící topení do MANU. OFF, letní režim a geolokační útlum automaticky nepřepisuje."
         }
       }

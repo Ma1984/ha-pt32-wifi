@@ -347,6 +347,20 @@ class CoordinatorAdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(client.transport.password, "new")
         self.assertEqual(client.read.await_count, 2)
 
+    async def test_on_demand_disables_periodic_polling_and_overrides_a_saved_interval(self):
+        for connection in ("cloud", "local"):
+            for options, seconds in [({"poll_interval": 120}, 120), ({"on_demand": False, "poll_interval": 120}, 120), ({"on_demand": True, "poll_interval": 120}, None)]:
+                with self.subTest(connection=connection, options=options):
+                    entry = types.SimpleNamespace(data={"connection": connection}, options=options)
+                    state = protocol.decode_status(STATUS)
+                    client = types.SimpleNamespace(read=AsyncMock(return_value=state))
+                    coordinator = coordinator_module.PT32Coordinator(object(), entry, client)
+                    interval = coordinator.update_interval
+                    self.assertEqual(None if interval is None else interval.total_seconds(), seconds)
+                    # An explicit refresh still reads the device.
+                    self.assertIs(await coordinator._async_update_data(), state)
+                    client.read.assert_awaited_once()
+
 
 class HeatOnlyAdapterTests(unittest.IsolatedAsyncioTestCase):
     make_entity = ClimateAdapterTests.make_entity
@@ -400,15 +414,17 @@ class HeatOnlyAdapterTests(unittest.IsolatedAsyncioTestCase):
         coordinator.async_set_updated_data.assert_not_called()
 
     async def test_options_default_to_disabled_and_preserve_saved_choice(self):
-        for saved in ({}, {"heat_only": True, "poll_interval": 120}):
+        for saved in ({}, {"heat_only": True, "poll_interval": 120}, {"on_demand": True, "poll_interval": 60}):
             instance = flow.PT32OptionsFlow()
             instance.config_entry = types.SimpleNamespace(data={"connection": "cloud"}, options=saved)
             with patch.object(flow.vol, "Required", wraps=flow.vol.Required) as required:
                 result = await instance.async_step_init()
             self.assertIs(result["data_schema"]["heat_only"], bool)
             self.assertIn(unittest.mock.call("heat_only", default=saved.get("heat_only", False)), required.call_args_list)
+            self.assertIs(result["data_schema"]["on_demand"], bool)
+            self.assertIn(unittest.mock.call("on_demand", default=saved.get("on_demand", False)), required.call_args_list)
             instance.async_create_entry = Mock(return_value={"type": "create_entry"})
-            options = {"poll_interval": 120, "heat_only": True}
+            options = {"poll_interval": 120, "on_demand": True, "heat_only": True}
             await instance.async_step_init(options)
             instance.async_create_entry.assert_called_once_with(title="", data=options)
 
